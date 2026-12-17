@@ -12,7 +12,7 @@ cross.validation = FALSE, jointGeneral,n.knots, kappa, maxit = 300, hazard =
 "Splines", nb.int, RandDist = "Gamma", nb.gh, nb.gl, betaknots = 1, betaorder = 3,
 initialize = TRUE, init.B, init.Theta, init.Alpha, Alpha, init.hazard.weib, init.Ksi,
 Ksi, init.Eta, LIMparam = 1e-3, LIMlogl = 1e-3, LIMderiv = 1e-3, print.times =
-TRUE)
+TRUE, biv_surv = FALSE)
 }
 \arguments{
 \item{formula}{a formula object, with the response on the left of a
@@ -159,6 +159,29 @@ gradient (see Details), \eqn{10^{-3}} by default.}
 
 \item{print.times}{a logical parameter to print iteration process. Default
 is TRUE.}
+
+\item{biv_surv}{Logical value indicating whether a bivariate joint survival
+model with shared frailty is fitted. If \code{TRUE}, each subject can
+experience at most one non-terminal event. Follow-up for the non-terminal
+event stops at its occurrence, while subjects without a non-terminal event
+remain at risk until the terminal event or censoring. Follow-up for the
+terminal event is unchanged.
+
+When \code{RandDist = "Gamma"}, the likelihood is evaluated analytically,
+without Gauss-Laguerre quadrature over the shared frailty. Therefore,
+the argument \code{nb.gl} must not be specified.
+
+When \code{RandDist = "LogN"}, the likelihood is evaluated numerically
+using Gauss-Hermite quadrature over the shared log-normal frailty.
+The number of quadrature nodes is controlled by \code{nb.gh}.
+
+For this model, \code{Alpha} must be set to \code{"None"}.
+The gap-time and calendar-time formulations are equivalent because each
+subject can experience at most one non-terminal event and follow-up for
+the non-terminal event stops at its occurrence.
+
+An error is returned if more than one non-terminal event is observed for
+a subject. The default is \code{FALSE}.}
 }
 \value{
 The following components are included in a 'frailtyPenal' object for each
@@ -284,6 +307,14 @@ confidence bands for terminal event (the first column used for abscissa of
 times of death)} \item{alpha_p.value}{p-value of the Wald test for the
 estimated \eqn{\alpha}.} \item{ncc}{Logical value whether nested
 case-control design with weights was used for the joint model.}
+\item{\code{biv_surv}}{Logical indicator specifying whether the
+bivariate joint survival model is fitted (\code{TRUE}) or not (\code{FALSE}).}
+\item{\code{n.recurrent.rows.original}}{Number of recurrent-event
+data rows before restricting the data to the first non-terminal
+event when \code{biv_surv = TRUE}.}
+\item{\code{n.recurrent.rows.used}}{Number of recurrent-event
+data rows retained for estimation after restricting the data
+to the first non-terminal event when \code{biv_surv = TRUE}.}
 
 The following components are specific to \bold{nested} models.
 
@@ -440,6 +471,48 @@ model, see \code{timedep} function for more details.
 There is a possibility to use a weighted penalized maximum likelihood
 approach for nested case-control design, in which risk set sampling is
 performed based on a single outcome (Jazic et al., \emph{Submitted}).
+
+\bold{Bivariate Joint Survival Model with Shared Frailty}
+
+Fit a bivariate joint survival model for a first non-terminal event and a
+terminal event using a shared frailty. The model jointly accounts
+for the two event processes and their dependence through an individual
+shared frailty term. Each subject can experience at most one non-terminal
+event and at most one terminal event.
+
+For the \eqn{i^{th}} subject \eqn{(i=1,...,G)}, the hazard functions
+for the first non-terminal event \eqn{h_i(t)} and the terminal event
+\eqn{\lambda_i(t)} are defined as:
+
+\deqn{\left\{
+\begin{array}{ll}
+h_i(t|\omega_i)=\omega_i h_0(t)\exp(\bold{\beta_1^{'}Z_i(t)}) & \mbox{(Non-terminal event)} \\
+\lambda_i(t|\omega_i)=\omega_i\lambda_0(t)\exp(\bold{\beta_2^{'}Z_i(t)}) & \mbox{(Terminal event)}
+\end{array}
+\right.}
+
+where \eqn{h_0(t)} and \eqn{\lambda_0(t)} are the baseline hazard
+functions for the non-terminal and terminal events, respectively.
+The vectors \eqn{\bold{\beta_1}} and \eqn{\bold{\beta_2}} represent
+the corresponding regression coefficients, and \eqn{\bold{Z_i(t)}}
+denotes the covariate vector. Different covariates may be included
+for the two event processes.
+
+The shared frailty terms are independent and identically distributed:
+
+\deqn{\omega_i\sim\Gamma\left(\frac{1}{\theta},\frac{1}{\theta}\right)}
+
+with \eqn{E(\omega_i)=1} and \eqn{Var(\omega_i)=\theta}.
+
+Unlike the joint frailty model for recurrent events, this model
+considers only the first non-terminal event. Subjects are no longer
+at risk for additional non-terminal events after the first occurrence.
+The terminal event is modelled jointly with the non-terminal event.
+
+The shared gamma frailty is integrated out analytically in the
+likelihood function, without Gauss-Laguerre quadrature approximation.
+For log-normal frailty, numerical integration is performed using
+Gauss-Hermite quadrature.
 
 \bold{General Joint Frailty model}
 
@@ -753,6 +826,11 @@ for a joint model
 \preformatted{frailtyPenal(Surv(time,event)~cluster(group)+var1+var2+
 var3+terminal(death), formula.terminalEvent=~ var1+var4, data, \dots)}
 
+for a bivariate joint survival model with shared frailty
+\preformatted{frailtyPenal(Surv(time,event)~cluster(group)+var1+var2+
+terminal(death), formula.terminalEvent=~var1+var4, data, Alpha = "None",
+biv_surv=TRUE, \dots)}
+
 for a joint model for clustered data
 \preformatted{frailtyPenal(Surv(time,event)~cluster(group)+num.id(group2)+
 var1+var2+var3+terminal(death), formula.terminalEvent=~var1+var4, data,
@@ -812,6 +890,17 @@ to have new initial values for the regression and the splines coefficients.
 The variance of the frailty term \eqn{\theta} and the coefficient
 \eqn{\alpha} associated in the death hazard function are initialized to 1.
 Then, it fits a joint frailty model.
+
+In case of a bivariate joint survival model (\code{biv_surv = TRUE}),
+the splines and regression coefficients are initialized to 0.5.
+The program fits an adjusted Cox model to obtain new initial values
+for the regression and spline coefficients. The variance of the
+shared frailty term \eqn{\theta} is initialized to 1, while
+the association parameter \eqn{\alpha} is fixed at 1 and is not
+estimated. The bivariate joint survival model is then fitted using
+an analytically integrated likelihood for shared gamma frailty,
+or numerical integration based on Gauss-Hermite quadrature
+for shared log-normal frailty.
 
 In case of a general joint frailty model we need to initialize the
 \code{jointGeneral} logical value to \code{TRUE}.
@@ -990,6 +1079,38 @@ joi.clus.gap <- frailtyPenal(
   kappa = c(1.e+10, 1.e+10), Alpha = "None"
 )
 
+### --- Bivariate Joint Survival model (first readmission and death) ---###
+
+library("dplyr")
+data(readmission)
+#-- First readmission per patient
+first_event <- readmission \%>\%
+  filter(event == 1) \%>\%
+  slice_min(t.stop, by = id, n = 1, with_ties = FALSE) \%>\%
+  mutate(t.start = 0, event = 1)
+#-- Last observation per patient
+terminal_obs <- readmission \%>\%
+  slice_max(t.stop, by = id, n = 1, with_ties = FALSE) \%>\%
+  mutate(event = 0) \%>\%
+  left_join(
+    first_event \%>\% dplyr::select(id, first_event_time = t.stop),
+    by = "id"
+  ) \%>\%
+  mutate(t.start = coalesce(first_event_time, 0)) \%>\%
+  dplyr::select(-first_event_time)
+#-- Combine observations and calculate interval durations
+readmission_first <- bind_rows(first_event, terminal_obs) \%>\%
+  arrange(id, t.start, t.stop) \%>\%
+  mutate(time = t.stop - t.start)
+
+modJoint.biv <- frailtyPenal(
+  Surv(t.start, t.stop, event) ~ cluster(id) +
+    sex + dukes + charlson + terminal(death),
+  formula.terminalEvent = ~ sex + dukes + charlson,
+  data = readmission_first, n.knots = 8,
+  kappa = c(100, 100), recurrentAG = TRUE,
+  hazard = "Splines", biv_surv = TRUE, Alpha = "None"
+)
 
 ### --- General Joint model (recurrent and terminal events)
 ### --- with 2 covariates ---###
@@ -1101,6 +1222,6 @@ parameters. \emph{SIAM Journal of Applied Mathematics}, 431-441.
 \seealso{
 \code{\link{SurvIC}}, \code{\link{cluster}},
 \code{\link{subcluster}}, \code{\link{terminal}}, \code{\link{num.id}},
-\code{\link{timedep}}
+\code{\link{timedep}}, \code{\link{epoce}}, \code{\link{Diffepoce}}
 }
 \keyword{models}

@@ -29,7 +29,10 @@
     double precision,dimension(ngmax)::integrale1,integrale2,integrale3
     double precision,parameter::pi=3.141592653589793d0
 
-    kkapa=k0
+    !> correction 12/2026 Hélène ! avant : kkapa=k0
+    kkapa=0.d0
+    kkapa(1:nst)=k0
+    
     j=0
     sig2=0.d0
     do i=1,np

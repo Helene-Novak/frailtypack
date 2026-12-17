@@ -7,12 +7,19 @@
 hazard(t, ObjFrailty)
 }
 \arguments{
-\item{t}{time for hazard function.}
+\item{t}{A numeric value or a numeric vector of finite times
+at which the baseline hazard function is evaluated.
+Times must lie within the admissible range of the fitted model.
+For Weibull baseline hazards, times must be strictly positive.}
 
 \item{ObjFrailty}{an object from the frailtypack fit.}
 }
 \value{
-return the value of hazard function in t.
+For a single time, a numeric vector containing the
+estimated baseline hazard values for the relevant strata
+and event types. For multiple times, a matrix with one row
+per supplied time, in the same order as t, and one column
+per corresponding stratum or event type.
 }
 \description{
 Let t be a continuous variable, we determine the value of the hazard
@@ -30,6 +37,9 @@ strata(sex),n.knots=10,kappa=c(10000,10000),data=readmission)
 
 #-- calling survival
 hazard(20,fit.shared)
+
+#' # Evaluation at several time points
+hazard(c(10, 15, 20), fit.shared)
 
 }
 

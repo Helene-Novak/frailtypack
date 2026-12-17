@@ -8,7 +8,8 @@ evaluating predictive accuracy of joint models.}
 epoce(fit, pred.times, newdata = NULL, newdata.Longi = NULL)
 }
 \arguments{
-\item{fit}{A jointPenal, longiPenal, trivPenal or trivPenalNL object.}
+\item{fit}{A jointPenal, longiPenal, trivPenal or trivPenalNL object.
+Bivariate joint survival models fitted with biv_surv = TRUE are supported.}
 
 \item{pred.times}{Time or vector of times to compute epoce.}
 
@@ -20,7 +21,11 @@ missing, the data used for estimating the fit are used, and CVPOL and MPOL
 are computed (internal validation). When \code{newdata} is specified, only
 MPOL is computed on this new dataset (external validation). The new dataset
 and the dataset used in the estimation must have the same covariates with
-the same coding without missing data.}
+the same coding without missing data.
+For bivariate joint survival models, the dataset must contain
+at most one non-terminal event per subject and complete terminal
+follow-up, including observations after the first non-terminal
+event when applicable.}
 
 \item{newdata.Longi}{Optional. In case of joint models obtained with
 \code{longiPenal}, \code{trivPenal} or \code{trivPenalNL}. For models
@@ -37,10 +42,37 @@ characteristics and the appropriate data on follow up (recurrences for
 \item{new.data}{a boolean which is FALSE if computation is done on the same
 data as for estimation, and TRUE otherwise} \item{pred.times}{time or vector
 of times used in the function} \item{mpol}{values of MPOL for each
-pred.times} \item{cvpol}{values of CVPOL for each pred.times}
-\item{IndivContrib}{all the contributions to the log-likelihood for each
-pred.times} \item{AtRisk}{number of subject still at risk for each
-pred.times}
+pred.times} \item{cvpol}{values of CVPOL for each pred.times (internal validation only)}
+\item{IndivContrib}{Matrix of individual contributions to the
+conditional prognostic observed log-likelihood, with subjects
+in rows and prediction times in columns.}
+\item{AtRisk}{Number of subjects still at risk for the terminal
+event at each prediction time.}
+\item{biv_surv}{Logical indicator specifying whether the fitted
+model is a bivariate joint survival model.}
+\item{prediction.method}{Frailty integration method for joint
+frailty models: "Analytic Gamma", "Gauss_Laguerre" or
+"Gauss-Hermite".}
+\item{group}{Subject identifiers in the order of the rows
+of \code{IndivContrib}, for joint frailty models.}
+\item{at.risk}{Logical matrix indicating whether each subject
+belongs to the terminal risk set at each prediction time,
+for joint frailty models.}
+\item{terminal.time}{Observed terminal event or censoring
+times, for joint frailty models.}
+\item{terminal.event}{Terminal event indicators, for joint
+frailty models.}
+\item{nonterminal.time}{Time of the first observed non-terminal
+event, or end of terminal follow-up when no non-terminal
+event is observed.
+For bivariate joint survival models, this corresponds to
+the end of exposure to the non-terminal event hazard.}
+\item{nonterminal.event}{Indicator of the occurrence of at
+least one non-terminal event, for joint frailty models.}
+\item{comparable.biv}{Logical indicator specifying whether
+the observed event histories satisfy the structural requirements
+for comparison with a bivariate joint survival model using
+\code{Diffepoce}.}
 }
 \description{
 This function computes estimators of the Expected Prognostic Observed
@@ -50,8 +82,41 @@ using \code{frailtyPenal}, \code{longiPenal}, \code{trivPenal} or
 model, this function computes both the Mean Prognosis Observed Loss (MPOL)
 and the Cross-Validated Prognosis Observed Loss (CVPOL), two estimators of
 EPOCE. The latter corrects the MPOL estimate for over-optimism by
-approximated cross-validation. On external, this function only computes
-MPOL.
+approximated cross-validation. On an external dataset, only MPOL is
+computed.
+For joint frailty models, MPOL and CVPOL may be negative because
+observed terminal event times contribute probability densities, which may exceed one.
+}
+\details{
+\bold{For bivariate joint survival models (biv_surv = TRUE)}
+
+EPOCE evaluates the terminal event distribution conditional on survival and
+the observed non-terminal event history at each prediction time.
+Each subject can experience at most one non-terminal event and exposure
+to its hazard stops after this event.
+The frailty exponent alpha is fixed at 1.
+Integration over the shared frailty is performed analytically for gamma
+frailty and using Gauss-Hermite quadrature for log-normal frailty.
+
+The original estimation data are required for internal validation.
+External validation requires complete event and censoring histories.
+Continuous follow-up from time zero is required.
+Non-terminal covariates must remain constant during exposure to
+the non-terminal event hazard.
+Terminal covariates must remain constant throughout terminal
+follow-up.
+Time-dependent regression coefficients are not supported.
+Stratification, left truncation, interval censoring and weighted
+nested case-control data are not supported for bivariate EPOCE.
+Use calendar times (recurrentAG = TRUE) for multiple intervals before
+the first non-terminal event.
+Spline and piecewise baseline hazards are not extrapolated beyond
+the fitted knot range or intervals.
+Internal validation is not supported when a non-terminal event occurs
+exactly at the last piecewise cutpoint.
+At each prediction time, subjects with terminal follow-up greater than
+or equal to that time are included. Non-terminal events occurring
+at or before the prediction time contribute to the observed history.
 }
 \examples{
 
@@ -84,6 +149,48 @@ epoce <- epoce(modJoint.gap,temps,newdata=s)
 
 print(epoce)
 plot(epoce,type = "mpol")
+
+#################################################
+#### EPOCE on a bivariate joint survival model ####
+#################################################
+
+data(readmission)
+
+# Keep complete terminal follow-up and only the first non-terminal event
+readmission_biv <- readmission[order(readmission$id,
+                                    readmission$t.start,
+                                    readmission$t.stop),]
+
+readmission_biv$event <- as.integer(readmission_biv$event==1 &
+  ave(as.integer(readmission_biv$event==1),
+      readmission_biv$id,FUN=cumsum)==1)
+
+# Bivariate joint survival model
+modBiv <- frailtyPenal(
+  Surv(t.start,t.stop,event)~cluster(id)+sex+dukes+terminal(death),
+  formula.terminalEvent=~sex+dukes,
+  data=readmission_biv,
+  biv_surv=TRUE,Alpha="None",recurrentAG=TRUE,
+  RandDist="Gamma",n.knots=10,kappa=c(100,100))
+
+# Internal validation: MPOL and CVPOL
+temps <- c(0,150,450)
+
+epoce_biv <- epoce(modBiv,temps)
+
+print(epoce_biv)
+plot(epoce_biv,type="cvpol")
+
+# Illustration of the external MPOL calculation
+# using complete subject histories.
+# This subset is not an independent validation cohort.
+
+s <- subset(readmission_biv, is.element(id, head(unique(id), 50)))
+
+epoce_biv_ext <- epoce(modBiv,temps,newdata=s)
+
+print(epoce_biv_ext)
+plot(epoce_biv_ext,type="mpol")
 
 #################################################
 #### EPOCE on a joint  model for a biomarker ####

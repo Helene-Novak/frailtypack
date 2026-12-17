@@ -76,7 +76,7 @@ JFM.power(
   betaR.H0 = 0, betaR.HA = log(0.75), betaD.H0 = 0, betaD.HA = log(0.85),
   shapeR.W = 1, shapeD.W = 1, theta = 0.25, alpha = 1, ratio = 1,
   samples.mc = 1e4, seed = 42, timescale = "gap",
-  statistic = "Wald", typeIerror = 0.05, test.type = "2-sided"
+  statistic = "Wald", typeIerror = 0.05, test.type = "2-sided", biv_surv = FALSE
 )
 
 # Compute sample size for a given power in a JFM
@@ -87,7 +87,7 @@ JFM.ssize(
   betaR.H0 = 0, betaR.HA = log(0.75), betaD.H0 = 0, betaD.HA = log(0.85),
   shapeR.W = 1, shapeD.W = 1, theta = 0.25, alpha = 1, ratio = 1,
   samples.mc = 1e4, seed = 42, timescale = "gap",
-  statistic = "Wald", typeIerror = 0.05, test.type = "2-sided"
+  statistic = "Wald", typeIerror = 0.05, test.type = "2-sided", biv_surv = FALSE
 )
 
 ######################################################
@@ -301,6 +301,17 @@ the shape parameter (Weibull) of the terminal-event baseline hazard function. De
 
 \item{alpha}{Only in JFM: numeric value, corresponding to the parameter \eqn{\alpha}
 that modulates the association between recurrent and terminal events. Default is 1.}
+
+\item{biv_surv}{Logical value, available in JFM.power() and JFM.ssize(). Default is FALSE.
+If TRUE, power or sample size is calculated for a bivariate
+joint survival frailty model with one non-terminal event and one terminal event.
+The shared Gamma frailty has variance theta.
+The association parameter alpha is fixed at 1 and is not estimated.
+The non-terminal process stops at the first non-terminal event, terminal event, or censoring.
+The terminal process continues until death or censoring, including after a non-terminal event.
+Only Weibull baseline hazards and two-sided Wald tests are currently implemented for biv_surv = TRUE.
+When biv_surv = TRUE, ni is internally set to 1, ni.type is set to "max", and timescale is set to "gap".
+Gap and calendar times are equivalent for the first non-terminal event measured from a common time origin.}
 }
 \value{
 For SFM and NFM, the *.power() function returns a list with:
@@ -334,6 +345,13 @@ The *.ssize() function returns a list with:
 under the null and alternative hypotheses, respectively.
 \item \code{events.D}: an array (dim = 2) containing the number of terminal events
 under the null and alternative hypotheses, respectively.
+}
+
+For bivariate joint survival models:
+\itemize{
+\item \code{biv_surv}: logical indicator of a bivariate joint survival design.
+\item \code{events.rec}: number of first non-terminal events under the null and
+alternative hypotheses, rather than the number of recurrent events.
 }
 
 All returned lists additionally include several input parameters: \code{target.power} or
@@ -443,6 +461,18 @@ If we want to test a treatment effect on both the recurrent and the terminal eve
 (i.e. \eqn{H_0 : \beta_R=0 \text{ and } \beta_D=0}), hence:
 \eqn{C\times \Omega = \begin{pmatrix}1 & 0 & 0 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 & 0 & 0 \end{pmatrix}
 \times (\beta_R, \beta_D, r_0(.), h_0(.), \theta, \alpha)^\top}
+
+For bivariate joint survival models, the association
+parameter alpha is fixed at 1 and is excluded from the
+vector of estimated parameters.
+The information matrix is therefore computed for seven
+free parameters.
+Integration over the shared gamma frailty is performed
+analytically.
+
+Sample size determination is based on repeated power
+calculations using the bivariate model and a search
+for the required total number of subjects.
 }
 }
 \note{

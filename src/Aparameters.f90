@@ -184,6 +184,8 @@
     integer,save::AG
 ! %%%%%%%%%%%%% indic ALPHA %%%%%%%%%%%%%%%%%%%%%%%%%
     integer,save::indic_ALPHA, indic_xi
+    integer,save::biv_surv !> ajout biv_surv 12/2026 Hélène, indicatrice (0 = modèle joint standard / 1 = modèle bivariate)
+    
 !****  theta/alpha
     double precision,save::theta,alpha,eta,xi !en exposant pour la frailty deces
 !****** indicateur de troncature

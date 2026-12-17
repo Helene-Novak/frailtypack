@@ -1202,6 +1202,7 @@ contains
     
     use var_surrogate, only: npoint
     use donnees ! pour les points et poids de quadrature (fichier Adonnees.f90)
+    use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan !> ajout 12/2026 Hélène warning installation
     
     implicit none
     integer ::nnodes,k
@@ -1211,11 +1212,17 @@ contains
     double precision,dimension(2):: frailst
     double precision,dimension(:),allocatable ::xx1,ww1
     double precision::resultat,inc
-    !double precision, external::gaussHermMultMC    
-    npoint = npoint
-    allocate(xx1(npoint))
-    allocate(ww1(npoint))
+    !double precision, external::gaussHermMultMC 
+    
+    !> ajout 12/2026 Hélène warning installation
     nnodes=npoint
+    if (nnodes.le.0) then ! Verification du nombre de points avant allocation
+        funcSurrNNMC=ieee_value(0.d0,ieee_quiet_nan)
+        return
+    endif
+    allocate(xx1(nnodes))
+    allocate(ww1(nnodes))
+    
     !!print*,"npoint=",npoint 
     frailst = 0.d0 
     xx1 = 0.d0 

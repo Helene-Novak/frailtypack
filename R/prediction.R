@@ -1,5 +1,5 @@
 #' Prediction probabilities for Cox proportional hazard, Shared, Joint frailty
-#' models, Joint models for longitudinal data and a terminal event and
+#' models, bivariate joint survival models, Joint models for longitudinal data and a terminal event and
 #' Trivariate joint model for longitudinal data, recurrent events and a
 #' terminal event (linear and non-linear).
 #' 
@@ -79,7 +79,7 @@
 #' the next w (ie, for a varying prediction time t, but for a fixed window of
 #' prediction). See Details.
 #' 
-#' \bold{For Joint Frailty model}
+#' \bold{For standard Joint Frailty models (biv_surv = FALSE)}
 #' 
 #' Prediction for two types of event can be calculated : for a terminal event
 #' or for a new recurrent event, knowing patient's characteristics.
@@ -131,6 +131,39 @@
 #' With Gaussian frailties (\eqn{\eta}), the same expressions are used but with
 #' u\out{<sub>i</sub>}\out{<sup>J</sup>} replaced by \eqn{exp}(J\eqn{\eta}\out{<sub>i</sub>}) and \eqn{g(\eta)}
 #' corresponds to the Gaussian distribution.
+#' 
+#' \bold{For bivariate joint survival models (biv_surv = TRUE)}
+#'
+#' Prediction for two types of event can be calculated: for a terminal event
+#' or for a first non-terminal event, knowing patient's characteristics.
+#' Each subject can experience at most one non-terminal event. Exposure to the
+#' non-terminal hazard stops after this event, whereas the terminal hazard
+#' remains active. The association parameter alpha is fixed at 1.
+#'
+#' \bold{ - Prediction of the terminal event knowing patients' characteristics : }
+#'
+#' Two types of marginal probabilities are computed:
+#'
+#' - a prediction of the terminal event between t and t+w given survival to t
+#' and the observed non-terminal event history (pred2).
+#'
+#' - a prediction of the terminal event between t and t+w given survival to t,
+#' without conditioning on the individual non-terminal event history (pred3).
+#'
+#' \bold{ - Prediction of the first non-terminal event knowing patients' characteristics : }
+#'
+#' The net probability of experiencing the first non-terminal event between
+#' t and t+w is calculated given survival and absence of a non-terminal event
+#' at time t (pred1_rec). If the non-terminal event has already occurred at
+#' time t, this probability is equal to zero.
+#'
+#' This probability does not account for death as a competing event during
+#' the prediction window.
+#'
+#' Integration over the shared frailty is performed analytically for gamma
+#' frailty and using Gauss-Hermite quadrature for log-normal frailty.
+#' Confidence intervals can be calculated using the Monte-Carlo method.
+#' See Details for the analytical expressions.
 #' 
 #' \bold{For Joint Nested Frailty models}
 #' 
@@ -272,7 +305,7 @@
 #' the next w (ie, for a varying prediction time t, but for a fixed window of
 #' prediction). See Details.
 #' 
-#' \bold{For Joint Frailty model}
+#' \bold{For standard Joint Frailty models (biv_surv = FALSE)}
 #' 
 #' Prediction for two types of event can be calculated : for a terminal event
 #' or for a new recurrent event, knowing patient's characteristics.
@@ -333,6 +366,68 @@
 #' \eqn{{u_i}^{J}} replaced by \eqn{\exp(J\eta_i)} and \eqn{g(\eta)}
 #' corresponds to the Gaussian distribution.
 #' 
+#' \bold{For bivariate joint survival models (biv_surv = TRUE)}
+#'
+#' Prediction for two types of event can be calculated: for a terminal event
+#' or for a first non-terminal event, knowing patient's characteristics.
+#' Each subject can experience at most one non-terminal event and alpha is
+#' fixed at 1.
+#'
+#' Let \eqn{T_{Ni}} and \eqn{T_{Di}} denote the non-terminal and terminal
+#' event times, respectively, and let \eqn{J_i(t)=I(T_{Ni}\leq t)}.
+#' The non-terminal exposure time is \eqn{q_i(t)=\min(t,T_{Ni})}, with
+#' \eqn{T_{Ni}=+\infty} when no non-terminal event has been observed.
+#'
+#' Let \eqn{A_{Ni}(s)} and \eqn{A_{Di}(s)} denote the cumulative hazards
+#' adjusted for covariates:
+#' \deqn{A_{Ni}(s)=\Lambda_{N0}(s)\exp(X_{Ni}^{T}\beta_N)}
+#' \deqn{A_{Di}(s)=\Lambda_{D0}(s)\exp(X_{Di}^{T}\beta_D).}
+#'
+#' Conditional on the shared multiplicative frailty \eqn{u_i}, the contribution
+#' of the observed history up to time t, apart from factors independent of u,
+#' is
+#' \deqn{L_i(u,t)=u^{J_i(t)}\exp[-u\{A_{Ni}(q_i(t))+A_{Di}(t)\}].}
+#'
+#' Let \eqn{g(u)} denote the density of the shared multiplicative frailty and
+#' \deqn{\Delta A_{Di}=A_{Di}(t+w)-A_{Di}(t)}
+#' \deqn{\Delta A_{Ni}=A_{Ni}(t+w)-A_{Ni}(t).}
+#'
+#' \bold{ - Prediction of the terminal event knowing patients' characteristics : }
+#'
+#' Two types of marginal probabilities are computed:
+#'
+#' - a prediction of the terminal event between t and t+w given the observed
+#' non-terminal event history:
+#'
+#' \deqn{P_i^2(t,t+w)=
+#' \frac{\int_0^\infty[1-\exp(-u\Delta A_{Di})]L_i(u,t)g(u)du}
+#' {\int_0^\infty L_i(u,t)g(u)du}.}
+#'
+#' - a prediction of the terminal event between t and t+w without conditioning
+#' on the individual non-terminal event history:
+#'
+#' \deqn{P_i^3(t,t+w)=
+#' \frac{\int_0^\infty[1-\exp(-u\Delta A_{Di})]\exp[-uA_{Di}(t)]g(u)du}
+#' {\int_0^\infty\exp[-uA_{Di}(t)]g(u)du}.}
+#'
+#' \bold{ - Prediction of the first non-terminal event knowing patients' characteristics : }
+#'
+#' If \eqn{J_i(t)=0}, the net probability of the first non-terminal event
+#' between t and t+w is given by
+#'
+#' \deqn{P_i^N(t,t+w)=
+#' \frac{\int_0^\infty[1-\exp(-u\Delta A_{Ni})]L_i(u,t)g(u)du}
+#' {\int_0^\infty L_i(u,t)g(u)du}.}
+#'
+#' If \eqn{J_i(t)=1}, then \eqn{P_i^N(t,t+w)=0}.
+#' This is a net probability, not a cumulative incidence accounting for
+#' death as a competing event during the prediction window.
+#'
+#' Integration is performed analytically for gamma frailty. For log-normal
+#' frailty, \eqn{u=\exp(v)}, with \eqn{v\sim N(0,\sigma^2)}, and numerical
+#' integration over v is performed using Gauss-Hermite quadrature.
+#' See Details for the analytical expressions.
+#'
 #' \bold{For Joint Nested Frailty models}
 #' 
 #' Prediction of the probability of developing a terminal event between t and
@@ -415,6 +510,36 @@
 #' both prediction time t and window. \preformatted{prediction(fit, datapred,
 #' t=10, window=5)}
 #' 
+#' 
+#' \bold{Analytical predictions for bivariate joint survival models}
+#'
+#' For gamma frailty with mean 1 and variance \eqn{\theta>0}, the conditional
+#' frailty distribution given survival to t and the non-terminal event history
+#' is gamma with shape and rate parameters
+#' \deqn{a_i(t)=1/\theta+J_i(t)}
+#' \deqn{b_i(t)=1/\theta+A_{Ni}(q_i(t))+A_{Di}(t).}
+#'
+#' The predictive probabilities are calculated analytically:
+#' \deqn{P_i^2(t,t+w)=
+#' 1-\left(\frac{b_i(t)}{b_i(t)+\Delta A_{Di}}\right)^{a_i(t)}}
+#' \deqn{P_i^3(t,t+w)=
+#' 1-\left(\frac{1/\theta+A_{Di}(t)}{1/\theta+A_{Di}(t+w)}\right)^{1/\theta}}
+#' \deqn{P_i^N(t,t+w)=
+#' 1-\left(\frac{b_i(t)}{b_i(t)+\Delta A_{Ni}}\right)^{a_i(t)}}
+#' for subjects without an observed non-terminal event at time t.
+#' Otherwise, \eqn{P_i^N(t,t+w)=0}.
+#'
+#' The limiting case of zero frailty variance is also handled. No Gauss-Laguerre
+#' quadrature is required for gamma bivariate predictions.
+#'
+#' Confidence intervals are calculated using the existing Monte-Carlo method,
+#' drawing parameters independently using their estimated marginal variances.
+#' Analytical integration is used for gamma frailty and Gauss-Hermite quadrature
+#' for log-normal frailty at each simulated parameter vector.
+#' Both confidence limits of the non-terminal prediction are zero after the
+#' first non-terminal event.
+#'
+#' 
 #' The data frame building is an important step. It will contain profiles of
 #' patient on which you want to do predictions. To make predictions on a Cox
 #' proportional hazard or a shared frailty model, only covariates need to be
@@ -431,6 +556,8 @@
 #' \bold{Time-dependent covariates:} In the context of time-dependent
 #' covariate, the last previous value of the covariate is used before the time
 #' t of prediction.
+#' #' Time-dependent covariates and regression coefficients are not yet implemented
+#' for predictions from bivariate joint survival models (biv_surv = TRUE).
 #' 
 #' It should be noted, that in a data frame for both marginal and conditional
 #' prediction on a shared frailty model for clustered data, the group must be
@@ -479,6 +606,23 @@
 #' The data can also be the dataset used to fit the joint model. In this case,
 #' you will obtain as many prediction rows as patients.
 #' 
+#' \bold{For bivariate joint survival models (biv_surv = TRUE)}
+#'
+#' The prediction data frame must contain the subject identifier, non-terminal
+#' event time, event indicator and covariates, using the variable names of
+#' the fitted model. At most one non-terminal event may be supplied per subject.
+#' For subjects without an observed non-terminal event, the event indicator
+#' must be set to zero. Events occurring after the prediction time are ignored.
+#' Event times must use the same time origin and units as the fitted model.
+#' Factor levels must be consistent with those used for model estimation.
+#'
+#' Bivariate predictions require time-constant covariates and coefficients,
+#' a single baseline hazard stratum and continuous follow-up from time zero.
+#' Left truncation, interrupted follow-up, interval censoring and weighted
+#' nested case-control predictions are not supported.
+#' Subjects must be alive and under observation at the prediction landmark.
+#' These conditions must be checked by the user.
+#'
 #' Finally, for the predictions using joint models for longitudinal data and a
 #' terminal event and trivariate joint models, a data frame with the history of
 #' the biomarker measurements must be provided. It must include data on
@@ -517,14 +661,18 @@
 #' 
 #' prediction(fit, data, data.Longi, t, window, event="Both", conditional =
 #' FALSE, MC.sample=0, individual)
-#' @param fit A frailtyPenal, jointPenal, longiPenal, trivPenal or trivPenalNL
-#' object.
+#' @param fit A frailtyPenal, jointPenal, jointNestedPenal, longiPenal, trivPenal or trivPenalNL
+#' object. Bivariate joint survival models fitted with biv_surv = TRUE are
+#' represented by jointPenal objects.
 #' @param data Data frame for the prediction. See Details.
 #' @param data.Longi Data frame for the prediction used for joint models with
 #' longitudinal data. See Details.
 #' @param event Only for joint and shared models. The type of event you want to
 #' predict : "Terminal" for a terminal event, "Recurrent" for a recurrent event
-#' or "Both". Default value is "Both". For joint nested model, only 'Terminal'
+#' or "Both". 
+#' For bivariate joint survival models (biv_surv = TRUE), use "Non-terminal"
+#' instead of "Recurrent" to predict the first non-terminal event.
+#' Default value is "Both". For joint nested model, only 'Terminal'
 #' is allowed.  In a shared model, if you want to predict a new recurrent event
 #' then the argument "Recurrent" should be use. If you want to predict a new
 #' event from clustered data, do not use this option.
@@ -536,13 +684,16 @@
 #' @param MC.sample Number of samples used to calculate confidence bands with a
 #' Monte-Carlo method (with a maximum of 1000 samples). If MC.sample=0 (default
 #' value), no confidence intervals are calculated.
+#' For bivariate joint survival models, MC.sample must be zero or an integer
+#' between 2 and 1000.
+#' Monte-Carlo confidence intervals require a valid estimated
+#' parameter variance-covariance matrix.
 #' @param individual Only for joint nested model. Vector of individuals (of the
 #' same family) you want to make prediction.
 #' @return
 #' 
 #' The following components are included in a 'predFrailty' object obtained by
-#' using prediction function for Cox proportional hazard and shared frailty
-#' model.
+#' using prediction function for Cox proportional hazard and shared frailty models.
 #' 
 #' \item{npred}{Number of individual predictions} \item{x.time}{A vector of
 #' prediction times of interest (used for plotting predictions): vector of
@@ -557,28 +708,45 @@
 #' make predictions}
 #' 
 #' The following components are included in a 'predJoint' object obtained by
-#' using prediction function for joint frailty model.
+#' using prediction function for joint frailty and bivariate joint survival models.
 #' 
 #' \item{npred}{Number of individual predictions} \item{x.time}{A vector of
 #' prediction times of interest (used for plotting predictions): vector of
 #' prediction times t if fixed window. Otherwise vector of prediction times
 #' t+w} \item{window}{Prediction window or vector of prediction windows}
-#' \item{group}{Id of each patient} \item{pred1}{Estimation of probability of
-#' type 1: exactly j recurrences} \item{pred2}{Estimation of probability of
-#' type 2: at least j recurrences} \item{pred3}{Estimation of probability of
-#' type 3} \item{pred1_rec}{Estimation of prediction of relapse}
-#' \item{icproba}{Logical value. Were confidence intervals estimated ?}
-#' \item{predlow1}{Lower limit of Monte-Carlo confidence interval for
-#' probability of type 1} \item{predhigh1}{Upper limit of Monte-Carlo
-#' confidence interval for probability of type 1} \item{predlow2}{Lower limit
-#' of Monte-Carlo confidence interval for probability of type 2}
-#' \item{predhigh2}{Upper limit of Monte-Carlo confidence interval for
-#' probability of type 2} \item{predlow3}{Lower limit of Monte-Carlo confidence
-#' interval for probability of type 3} \item{predhigh3}{Upper limit of
-#' Monte-Carlo confidence interval for probability of type 3}
+#' 
+#' \item{group}{Id of each patient}
+#' \item{pred1}{Prediction of the terminal event given exactly j recurrences.
+#' Not returned for bivariate joint survival models since pred1 and pred2 are identical.}
+#' \item{pred2}{Prediction of the terminal event given at least j recurrences,
+#' or given the observed non-terminal event history for biv_surv = TRUE.}
+#' \item{pred3}{Prediction of the terminal event ignoring the individual
+#' recurrent or non-terminal event history.}
+#' \item{pred1_rec}{Prediction of a new recurrent event or, for biv_surv = TRUE,
+#' net probability of the first non-terminal event. Equal to zero if the
+#' non-terminal event has already occurred at the prediction time.}
+#' \item{icproba}{Logical value. Were confidence intervals estimated?}
+#' \item{predlow1}{Lower limit of Monte-Carlo confidence interval for pred1.
+#' Not returned for bivariate joint survival models since pred1 and pred2 are identical.}
+#' \item{predhigh1}{Upper limit of Monte-Carlo confidence interval for pred1.
+#' Not returned for bivariate joint survival models since pred1 and pred2 are identical.}
+#' \item{predlow2}{Lower limit of Monte-Carlo confidence interval for pred2.}
+#' \item{predhigh2}{Upper limit of Monte-Carlo confidence interval for pred2.}
+#' \item{predlow3}{Lower limit of Monte-Carlo confidence interval for pred3.}
+#' \item{predhigh3}{Upper limit of Monte-Carlo confidence interval for pred3.}
 #' \item{predhigh1_rec}{Upper limit of Monte-Carlo confidence interval for
-#' prediction of relapse} \item{predlow1_rec}{Lower limit of Monte-Carlo
-#' confidence interval for prediction of relapse}
+#' the recurrent or non-terminal event prediction.}
+#' \item{predlow1_rec}{Lower limit of Monte-Carlo confidence interval for
+#' the recurrent or non-terminal event prediction.}
+#' \item{biv_surv}{Logical indicator of a bivariate joint survival model.}
+#' \item{pred_terminal}{Alias for pred2 for bivariate joint survival models,
+#' when terminal predictions are requested.}
+#' \item{pred_nonterminal}{Alias for pred1_rec for bivariate joint survival models,
+#' when non-terminal predictions are requested.}
+#' \item{prediction.method}{Integration method for bivariate predictions:
+#' "Analytic Gamma" or "Gauss-Hermite".}
+#' \item{nonterminal.definition}{Definition of the non-terminal predicted
+#' probability for bivariate models: "net".}
 #' 
 #' The following components are included in a 'predLongi' object obtained by
 #' using prediction function for joint models with longitudinal data.
@@ -750,6 +918,52 @@
 #' plot(pred.joint,conf.bands=TRUE)
 #' # each y-value of the plot corresponds to the prediction between [100,x]
 #' 
+#' 
+#' #############################################################################
+#' ### prediction on a BIVARIATE joint survival model ###########################
+#' #############################################################################
+#'
+#'
+#' data(readmission)
+#' library("dplyr")
+#'
+#' # Keep the first non-terminal event and the terminal follow-up
+#' readmission_biv <- readmission %>% arrange(id,t.stop) %>% group_by(id) %>%
+#'   mutate(first_event = event == 1 & cumsum(event == 1) == 1,
+#'          last_obs = row_number() == n()) %>%
+#'   filter(first_event | last_obs) %>%
+#'   mutate(event = as.integer(first_event),
+#'          t.start = lag(t.stop,default=0),
+#'          death = ifelse(last_obs,death,0)) %>%
+#'   ungroup() %>% dplyr::select(-first_event,-last_obs)
+#'
+#' # Estimation of the bivariate joint survival model
+#' joi_biv <- frailtyPenal(Surv(t.start,t.stop,event) ~ cluster(id)+sex+dukes+terminal(death),
+#'   formula.terminalEvent=~sex+dukes,data=readmission_biv,
+#'   biv_surv=TRUE,Alpha="None",recurrentAG=TRUE,n.knots=10,kappa=c(100,100))
+#'
+#' # Construction of the data frame for predictions
+#' datapred_biv <- data.frame(id=1:3,t.start=c(0,0,0),t.stop=c(100,380,600),
+#'   event=c(1,1,0),
+#'   sex=factor(rep(levels(readmission_biv$sex)[1],3),levels=levels(readmission_biv$sex)),
+#'   dukes=factor(rep(levels(readmission_biv$dukes)[2],3),levels=levels(readmission_biv$dukes)))
+#'
+#' # Prediction of the terminal event between 100 and 600
+#' pred_biv0 <- prediction(joi_biv,datapred_biv,t=100,window=500,event="Terminal")
+#' print(pred_biv0)
+#'
+#' # Prediction of the first non-terminal event between 100 and 600
+#' pred_biv1 <- prediction(joi_biv,datapred_biv,t=100,window=500,event="Non-terminal")
+#' print(pred_biv1)
+#'
+#'#' # Varying prediction times, fixed window (with confidence intervals)
+#' pred_biv2 <- prediction(joi_biv,datapred_biv,t=c(0,150,450),window=100,
+#'   event="Both",MC.sample=100)
+#' print(pred_biv2)
+#' plot(pred_biv2,conf.bands=TRUE)
+#' # The non-terminal prediction is zero after the first non-terminal event.
+#'
+#'
 #' #############################################################################
 #' ### prediction on a JOINT model for longitudinal data and a terminal event ####
 #' #############################################################################
@@ -968,13 +1182,52 @@ prediction <- function(fit, data, data.Longi, t, window, event = "Both", conditi
   if ((inherits(fit, "frailtyPenal")) && ((fit$Frailty==TRUE) & (!missing (event)) && (event != "Recurrent"))){ # Prediction modele shared pour evenement repete
     stop("Only 'Recurrent' event is allowed for a shared frailty modeling of parameters")
   }
-  
+
   if (any(window <= 0)) stop("Window must be positive")
   
-  event.type <- charmatch(event, c("Both", "Terminal", "Recurrent"), nomatch = 0)
-  if (event.type == 0) {
-    stop("event must be 'Both', 'Terminal' or 'Recurrent'")
+  # !> ajout biv_surv 12/2026 Hélène
+  is_biv <- inherits(fit, "jointPenal") && isTRUE(fit$biv_surv)
+  if (is_biv) {
+    if (fit$n.strat != 1L)
+      stop("Stratified bivariate prediction is not implemented")
+    if (!is.numeric(t) || !is.numeric(window) ||
+        length(t) == 0L || length(window) == 0L ||
+        any(!is.finite(t)) || any(!is.finite(window))) {
+      stop("Prediction times and windows must be finite numeric values")
+    }
+    if (any(fit$nvartimedep > 0L))
+      stop("Time-dependent regression coefficients are not yet implemented for bivariate predictions")
+    
+    if (isTRUE(as.logical(fit$intcens)))
+      stop("Interval censoring is not supported")
+    if (!is.numeric(MC.sample) ||
+        length(MC.sample) != 1L ||
+        !is.finite(MC.sample) ||
+        MC.sample != floor(MC.sample) ||
+        MC.sample < 0 ||
+        MC.sample == 1L ||
+        MC.sample > 1000L) {
+      stop("MC.sample must be 0 or an integer between 2 and 1000")
+    }
+    if (isTRUE(fit[["ncc"]])) {
+      stop("Weighted/NCC bivariate predictions are not supported")
+    }
+    if (!is.data.frame(data) || nrow(data) == 0L) {
+      stop("Bivariate prediction requires a non-empty data frame")
+    }
   }
+  event.names <- if (is_biv) {
+    c("Both", "Terminal", "Non-terminal")
+  } else {
+    c("Both", "Terminal", "Recurrent")
+  }
+  event.type <- charmatch(event, event.names, nomatch = 0L)
+  if (is.na(event.type) || event.type == 0L)
+    stop(paste("event must be one of", paste(event.names, collapse = ", ")))
+  if (is_biv && event.type == 3L)# Conservation du nom interne historique
+    event <- "Recurrent"
+  #!> fin ajout
+  
   if (inherits(fit, "jointNestedPenal")){
     if(!missing(event) && (event.type != 2)) stop ("Only 'Terminal' event is allowed for a joint nested frailty modeling of parameters")
   }	
@@ -1006,8 +1259,10 @@ prediction <- function(fit, data, data.Longi, t, window, event = "Both", conditi
   else ICproba <- TRUE
   
   # Ajout Julien pour eviter que des variables numeriques ne soient considerees comme "character"
-  for (i in 1:length(data)) {
-    if (!is.factor(data[,i])) data[,i] <- as.numeric(data[,i])
+  if (!is_biv) { # !> ajout biv_surv 12/2026 Hélène
+    for (i in 1:length(data)) {
+      if (!is.factor(data[, i])) data[, i] <- as.numeric(data[, i])
+    }
   }
   if (!missing(data.Longi)) {
     for (i in 1:length(data.Longi)) {
@@ -1028,6 +1283,16 @@ prediction <- function(fit, data, data.Longi, t, window, event = "Both", conditi
   ng <- fit$groups
   nst <- 2
   HIH <- fit$varHIHtotal
+  if (is_biv && MC.sample > 0L) { # !> ajout biv_surv 12/2026 Hélène
+    if (!is.matrix(HIH) ||
+        !identical(dim(HIH), c(length(b), length(b)))) {
+      stop("Invalid parameter covariance matrix")
+    }
+    if (any(!is.finite(diag(HIH))) ||
+        any(diag(HIH) < 0)) {
+      stop("Invalid parameter variances for Monte-Carlo prediction")
+    }
+  }
   
   # a definir meme si non utilise
   nz <- 1
@@ -1065,6 +1330,7 @@ prediction <- function(fit, data, data.Longi, t, window, event = "Both", conditi
   
   # recuperation des profils d'individus pour la prediction
   m <- fit$call
+  m$biv_surv <- m$nb.gh <- m$nb.gl <- m$init.hazard.weib <- m$Eta <- NULL # !> ajout biv_surv 12/2026 Hélène
   m2 <- match.call()
   
   m$formula.terminalEvent <- m$formula.LongitudinalData <- m$data.Longi <- m$random <- m$id  <- m$link <- m$left.censoring <- m$n.knots <- m$recurrentAG <- m$cross.validation <- m$kappa <- m$maxit <- m$hazard <- m$nb.int <- m$RandDist <- m$betaorder <- m$betaknots <- m$init.B <- m$LIMparam <- m$LIMlogl <- m$LIMderiv <- m$print.times <- m$init.Theta <- m$init.Alpha <- m$init.Random <- m$init.Eta <- m$Alpha <- m$method.GH <- m$intercept <- m$n.nodes <- m$jointGeneral <- m$initialize <- m$biomarker <- m$formula.KG <- m$formula.KD <- m$dose <- m$time.biomarker <- m$init.Biomarker <- m$BoxCox  <- m$Ksi <- m$init.Ksi <- m$... <- NULL
@@ -1072,7 +1338,13 @@ prediction <- function(fit, data, data.Longi, t, window, event = "Both", conditi
   m[[1]] <- as.name("model.frame")
   m3 <- m # pour recuperer les donnees du dataset initial en plus
   m3$formula <- fit$formula
-  m[[3]] <- as.name(m2$data)
+  if (is_biv) { # !> ajout biv_surv 12/2026 Hélène
+    m$data <- data
+    m$xlev <- fit[["Xlevels"]]
+    m$na.action <- na.fail
+  } else {
+    m[[3]] <- as.name(m2$data)
+  }
   
   if (inherits(fit, "jointPenal") | inherits(fit, "trivPenal") | inherits(fit, "trivPenalNL") | inherits(fit, "jointNestedPenal")){
     temp <- as.character(fit$formula[[2]])
@@ -1139,20 +1411,30 @@ prediction <- function(fit, data, data.Longi, t, window, event = "Both", conditi
   }
   
   if(inherits(fit, "jointPenal") | inherits(fit, "jointNestedPenal")){
-    if(is.null(fit$alpha))indic.alpha <- 0
-    else indic.alpha <- 1 
+    indic.alpha <- if (!is.null(fit$indic_alpha)) {
+      as.integer(fit$indic_alpha)
+    } else {
+      as.integer(!is.null(fit$alpha))
+    }
     
+    if (is_biv && indic.alpha != 0L)  # !> ajout biv_surv 12/2026 Hélène
+      stop("Bivariate prediction requires alpha fixed at 1")
   }
   indic.ksi <- 1
   if(inherits(fit, "jointNestedPenal") && is.null(fit$ksi))indic.ksi <- 0
   dataset <- eval(m, sys.parent())
-  dataset3 <- eval(m3, sys.parent())
   
-  typeofY <- attr(model.extract(dataset3, "response"),"type")
-  Y <- model.extract(dataset3, "response")
+  if (!is_biv) { # !> ajout biv_surv 12/2026 Hélène
+    dataset3 <- eval(m3, sys.parent())
+    typeofY <- attr(model.extract(dataset3, "response"), "type")
+    Y <- model.extract(dataset3, "response")
+    if (typeofY == "right") {
+      tt1 <- Y[, 1]
+    } else {
+      tt1 <- Y[, 2]
+    }
+  }
   
-  if (typeofY=="right") tt1 <- Y[,1]
-  else tt1 <- Y[,2]
   class(m$formula) <- "formula"
   if ((ICproba) && (conditional) && (event == "Recurrent")) class(mIC$formula) <- "formula"
   special <- c("strata", "cluster", "subcluster", "terminal", "num.id", "timedep")		
@@ -1174,7 +1456,21 @@ prediction <- function(fit, data, data.Longi, t, window, event = "Both", conditi
       ic <- model.extract(dataset, "response")[,2]	
       
       npred <- length(uni.cluster)
-      nrec <- max(table(cluster[ic==1]))
+      nrec <- if (is_biv) 1L else max(table(cluster[ic == 1])) # !> ajout biv_surv 12/2026 Hélène
+      if (is_biv && any(table(cluster[ic == 1]) > 1L))
+        stop("Only one non-terminal event per patient is allowed")
+      if (is_biv) {
+        if (nrow(dataset) != nrow(data))
+          stop("Missing values in bivariate prediction data")
+        
+        if (anyNA(ic) || any(!ic %in% c(0, 1)))
+          stop("Non-terminal event status must be 0 or 1")
+        
+        event.times <- model.extract(dataset, "response")[ic == 1, 1]
+        
+        if (any(!is.finite(event.times) | event.times <= 0))
+          stop("Observed non-terminal event times must be strictly positive")
+      }
       
       if (temp[1]=="Surv"){
         Y <- NULL
@@ -1342,7 +1638,11 @@ prediction <- function(fit, data, data.Longi, t, window, event = "Both", conditi
     if ((ICproba) && (event == 'Recurrent') && (conditional)) newTerms2 <- Terms2		
   }
   
-  X <- model.matrix(newTerms, dataset)
+  X <- if (is_biv) { # !> ajout biv_surv 12/2026 Hélène
+    model.matrix(newTerms,dataset,contrasts.arg = fit[["contrasts"]])
+  } else {
+    model.matrix(newTerms, dataset)
+  }
   
   if (ncol(X) > 1) X <- X[, -1, drop = FALSE]
   
@@ -1352,8 +1652,7 @@ prediction <- function(fit, data, data.Longi, t, window, event = "Both", conditi
   
   if (inherits(fit, "jointPenal")){	
     #--------ML 30-11-16...
-    
-    predtimerec <- predtimerec[order(unique(cluster)),]
+    predtimerec <- predtimerec[order(unique(cluster)), , drop = FALSE]
     
     # listPrec <- NULL	
     # for (k in 1:nrow(predtimerec)){
@@ -1381,20 +1680,52 @@ prediction <- function(fit, data, data.Longi, t, window, event = "Both", conditi
     predtimerec <- replace(predtimerec, is.na(predtimerec),0) #30-11-16	
     # listPrec <- rep(listPrec,ncol(X))		
     
-    if (fit$joint.clust==1){#vaxpred <- aggregate(X,by=list(cluster),FUN=function(x) {x[1]})[,-1]		
-      X <- X[order(cluster),]
-      if(!is.matrix(X)) X <- matrix(X, nrow = 1)
-      
-      vaxpred <- X[listPrec,]			
-    }else{ #vaxpred <- aggregate(X,by=list(num.id),FUN=function(x) {x[1]})[,-1]	
+    # !> ajout biv_surv 12/2026 Hélène
+    if (fit$joint.clust==1){
+      if (is_biv) {
+        groupes_tries <- uni.cluster[order(uni.cluster)]
+        indices_biv <- match(groupes_tries, cluster)
+        
+        # Cas sans covariable non terminale
+        if (nva1 == 0L) {
+          X <- matrix(
+            numeric(0),
+            nrow = length(cluster),
+            ncol = 0L
+          )
+        }
+        if (nrow(X) != length(cluster) ||
+            ncol(X) != nva1 ||
+            any(!is.finite(X))) {
+          stop("Invalid non-terminal design matrix")
+        }
+        
+        # Vérification des covariables constantes par patient
+        for (idx in split(seq_along(cluster), cluster, drop = TRUE)) {
+          if (any(
+            X[idx, , drop = FALSE] !=
+            X[rep(idx[1L], length(idx)), , drop = FALSE]
+          )) {
+            # stop("Time-varying non-terminal covariates are not supported")
+            stop("Time-dependent non-terminal covariates are not yet implemented for bivariate predictions")
+          }
+        }
+        vaxpred <- X[indices_biv, , drop = FALSE]
+      } else { #vaxpred <- aggregate(X,by=list(num.id),FUN=function(x) {x[1]})[,-1]
+        X <- X[order(cluster),]
+        if(!is.matrix(X)) X <- matrix(X, nrow = 1)
+        vaxpred <- X[listPrec,]
+      }
+    } else {
       X <- X[order(num.id),]
       if(!is.matrix(X)) X <- matrix(X, nrow = 1)
       vaxpred <- X[listPrec,]
-    } 		
+    }
     #... ----ML 30-11-16		
     
     # recuperation des variables partie deces
     m3 <- fit$call
+    m3$biv_surv <- m3$nb.gh <- m3$nb.gl <- m3$init.hazard.weib <- m3$Eta <- NULL # !> ajout biv_surv 12/2026 Hélène
     m2 <- match.call()
     
     m3$formula.LongitudinalData <- m3$data.Longi <- m3$random <- m3$id <- m3$link <- m3$left.censoring <- m3$n.knots <- m3$recurrentAG <- m3$cross.validation <- m3$kappa <- m3$maxit <- m3$hazard <- m3$nb.int <- m3$RandDist <- m3$betaorder <- m3$betaknots <- m3$init.B <- m3$LIMparam <- m3$LIMlogl <- m3$LIMderiv <- m3$print.times <- m3$init.Theta <- m3$init.Alpha <- m3$init.Ksi <- m3$Alpha <- m3$init.Random <- m3$init.Eta <- m3$method.GH <- m3$intercept <- m3$n.nodes <- m3$jointGeneral <- m3$initialize <-  m3$init.Biomarker <- m3$... <- NULL
@@ -1403,7 +1734,14 @@ prediction <- function(fit, data, data.Longi, t, window, event = "Both", conditi
     m3$formula[[3]] <- fit$formula.terminalEvent[[2]]		
     m3$formula.terminalEvent <- NULL
     m3[[1]] <- as.name("model.frame")
-    m3[[3]] <- as.name(m2$data)
+    if (is_biv) { # !> ajout biv_surv 12/2026 Hélène
+      m3$data <- data
+      m3$xlev <- fit[["Xlevels2"]]
+      m3$na.action <- na.fail
+    } else {
+      m3[[3]] <- as.name(m2$data)
+    }
+    
     
     temp <- as.character(m3$formula[[2]])
     if (temp[1]=="Surv"){
@@ -1419,22 +1757,58 @@ prediction <- function(fit, data, data.Longi, t, window, event = "Both", conditi
     class(m3$formula) <- "formula"
     special2 <- c("strata", "timedep")
     Terms2 <- terms(m3$formula, special2, data = data)
-    
-    X2 <- model.matrix(Terms2, datasetdc)
+    X2 <- if (is_biv) { # !> ajout biv_surv 12/2026 Hélène
+      model.matrix(Terms2,datasetdc,contrasts.arg = fit[["contrasts2"]])
+    } else {
+      model.matrix(Terms2, datasetdc)
+    }
     if (ncol(X2) > 1) X2 <- X2[, -1, drop = FALSE]
     
     #------------ML: 01-12-16
     # listPrec <- rep(listPrec,ncol(X))
     if(!is.matrix(X2)) X2 <- matrix(X2, nrow = 1)
-    if (fit$joint.clust==1){ #vaxdcpred <- aggregate(X2,by=list(cluster),FUN=function(x) {x[1]})[,-1]			
-      X2 <- X2[order(cluster),]
-    }else { # vaxdcpred <- aggregate(X2,by=list(num.id),FUN=function(x) {x[1]})[,-1]
-      X2 <- X2[order(num.id),]
+    
+    # !> ajout biv_surv 12/2026 Hélène
+    if (is_biv) {
+      if (nrow(X2) != length(cluster) ||
+          !identical(rownames(datasetdc), rownames(dataset))) {
+        stop("Incompatible terminal covariate rows")
+      }
+      # Cas sans covariable terminale
+      if (nva2 == 0L) {
+        X2 <- matrix(
+          numeric(0),
+          nrow = length(cluster),
+          ncol = 0L
+        )
+      }
+      if (ncol(X2) != nva2 || any(!is.finite(X2))) {
+        stop("Invalid terminal design matrix")
+      }
+      # Vérification des covariables constantes par patient
+      for (idx in split(seq_along(cluster), cluster, drop = TRUE)) {
+        if (any(
+          X2[idx, , drop = FALSE] !=
+          X2[rep(idx[1L], length(idx)), , drop = FALSE]
+        )) {
+          # stop("Time-varying terminal covariates are not supported")
+          stop("Time-dependent terminal covariates are not yet implemented for bivariate predictions")
+        }
+      }
+      vaxdcpred <- X2[indices_biv, , drop = FALSE]
+    } else {#vaxdcpred <- aggregate(X2,by=list(cluster),FUN=function(x) {x[1]})[,-1]
+      if (fit$joint.clust == 1) {
+        X2 <- X2[order(cluster), ]
+      } else {# vaxdcpred <- aggregate(X2,by=list(num.id),FUN=function(x) {x[1]})[,-1]
+        X2 <- X2[order(num.id), ]
+      }
+      vaxdcpred <- as.matrix(X2)[listPrec, ]
     }
-    vaxdcpred <- as.matrix(X2)[listPrec,]
+    
     cat("\n")
     cat("Calculating the probabilities ... \n")
     #if(fit$logNormal==0){	#Myriam modifie le 18-08-16	
+
     ans <- .Fortran(C_predict,
                     as.integer(np),
                     as.double(b),
@@ -1479,7 +1853,8 @@ prediction <- function(fit, data, data.Longi, t, window, event = "Both", conditi
                     as.integer(moving.window),
                     as.double(timeAll),
                     as.integer(fit$logNormal),
-                    as.integer(indic.alpha)
+                    as.integer(indic.alpha),
+                    as.integer(is_biv)  # !> ajout biv_surv 12/2026 Hélène
     )
     
     # Myriam 18-08-2016 Fusion des fichiers predict et predict_logN
@@ -1549,9 +1924,11 @@ prediction <- function(fit, data, data.Longi, t, window, event = "Both", conditi
     
     if (!fit$intcens){
       if ((event.type == 1) || (event.type == 2)){
-        out$pred1 <- matrix(ans$pred1,nrow=npred,ncol=ntimeAll)
-        rownames(out$pred1) <- paste(nameGrup,out$group)
-        colnames(out$pred1) <- paste("time=", out$x.time)
+        if (!is_biv) { # !> ajout biv_surv 12/2026 Hélène
+          out$pred1 <- matrix(ans$pred1,nrow=npred,ncol=ntimeAll)
+          rownames(out$pred1) <- paste(nameGrup,out$group)
+          colnames(out$pred1) <- paste("time=",out$x.time)
+        }
         
         out$pred3 <- matrix(ans$pred3,nrow=npred,ncol=ntimeAll)
         rownames(out$pred3) <- paste(nameGrup,out$group)
@@ -1574,12 +1951,14 @@ prediction <- function(fit, data, data.Longi, t, window, event = "Both", conditi
     if (ICproba){
       if (!fit$intcens){ 
         if ((event.type == 1) || (event.type == 2)){
-          out$predlow1 <- matrix(ans$predlow1,nrow=npred,ncol=ntimeAll)
-          out$predhigh1 <- matrix(ans$predhigh1,nrow=npred,ncol=ntimeAll)
-          rownames(out$predlow1) <- paste(nameGrup,out$group)
-          colnames(out$predlow1) <- paste("time=", out$x.time)
-          rownames(out$predhigh1) <- paste(nameGrup,out$group)
-          colnames(out$predhigh1) <- paste("time=", out$x.time)
+          if (!is_biv) {# !> ajout biv_surv 12/2026 Hélène
+            out$predlow1 <- matrix(ans$predlow1,nrow=npred,ncol=ntimeAll)
+            out$predhigh1 <- matrix(ans$predhigh1,nrow=npred,ncol=ntimeAll)
+            rownames(out$predlow1) <- paste(nameGrup,out$group)
+            colnames(out$predlow1) <- paste("time=",out$x.time)
+            rownames(out$predhigh1) <- paste(nameGrup,out$group)
+            colnames(out$predhigh1) <- paste("time=",out$x.time)
+          }
           
           out$predlow3 <- matrix(ans$predlow3,nrow=npred,ncol=ntimeAll)
           out$predhigh3 <- matrix(ans$predhigh3,nrow=npred,ncol=ntimeAll)
@@ -1610,6 +1989,35 @@ prediction <- function(fit, data, data.Longi, t, window, event = "Both", conditi
     out$intcens <- fit$intcens
     
     cat("Predictions done for",npred,"subjects and",ntimeAll,"times \n")
+    
+
+    out$biv_surv <- is_biv # !> ajout biv_surv 12/2026 Hélène
+    if (is_biv) {
+      out$pred_nonterminal <- out[["pred1_rec"]]
+      out$pred_terminal <- out[["pred2"]]
+      # Identification de la méthode utilisée
+      out$prediction.method <- if (fit$logNormal == 0L) {
+        "Analytic Gamma"
+      } else {
+        "Gauss-Hermite"
+      }
+      out$nonterminal.definition <- "net" # Définition de la prédiction non terminale
+      
+      # Vérification des probabilités et des intervalles
+      fields <- grep(
+        "^pred(1|2|3|low|high)",
+        names(out),
+        value = TRUE
+      )
+      for (field in fields) {
+        p <- out[[field]]
+        if (any(!is.finite(p)) || any(p < -1e-10 | p > 1 + 1e-10)) {
+          stop(paste("Invalid bivariate prediction in",field,"(check the baseline survival and simulated parameters)"))
+        }
+      }
+    }
+    
+    
     class(out) <- c("predJoint")
     
     #####----------------------------------------------------------------------------#####
@@ -1646,6 +2054,7 @@ prediction <- function(fit, data, data.Longi, t, window, event = "Both", conditi
       
       # recuperation des variables partie deces
       m3 <- fit$call
+      m3$biv_surv <- NULL # !> ajout biv_surv 12/2026 Hélène
       m2 <- match.call()
       
       
@@ -1798,6 +2207,7 @@ prediction <- function(fit, data, data.Longi, t, window, event = "Both", conditi
       
     }else{#trviPenalNL
       m3 <- fit$call # longitudinal (KG)
+      m3$biv_surv <- NULL # !> ajout biv_surv 12/2026 Hélène
       m3$formula <- m3$formula.terminalEvent <- m3$biomarker <- m3$formula.KD <- m3$dose <- m3$data <- m3$recurrentAG <- m3$random <- m3$id <- m3$link <- m3$n.knots <- m3$kappa <- m3$maxit <- m3$hazard <- m3$init.B <- m3$LIMparam <- m3$LIMlogl <- m3$LIMderiv <- m3$print.times <- m3$left.censoring <- m3$init.Random <- m3$init.Eta <- m3$init.Alpha <- m3$method.GH <- m3$n.nodes  <- m3$init.GH <- m3$time.biomarker <- m3$BoxCox <- m3$init.Biomarker <- m3$... <- NULL
       Names.data.Longi <- m3$data.Longi
       formula.KG <- fit$formula.KG
@@ -3240,6 +3650,7 @@ prediction <- function(fit, data, data.Longi, t, window, event = "Both", conditi
     vaxpred <- X[,-c(1,2), drop=FALSE]		
     
     m3 <- fit$call
+    m3$biv_surv <- NULL # !> ajout biv_surv 12/2026 Hélène
     m2 <- match.call() # formule appelee pour prediction()
     
     m3$formula.LongitudinalData <- m3$data.Longi <- m3$random <- m3$id <- m3$link <- m3$left.censoring <- m3$n.knots <- m3$recurrentAG <- m3$cross.validation <- m3$kappa <- m3$maxit <- m3$hazard <- m3$nb.int <- m3$RandDist <- m3$betaorder <- m3$betaknots <- m3$init.B <- m3$LIMparam <- m3$LIMlogl <- m3$LIMderiv <- m3$print.times <- m3$init.Theta <- m3$init.Alpha <- m3$Alpha <- m3$init.Random <- m3$init.Eta <- m3$method.GH <- m3$intercept <- m3$n.nodes <- m3$jointGeneral <- m3$initialize <- m3$Ksi <- m3$init.Ksi <- m3$... <- NULL

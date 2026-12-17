@@ -19,6 +19,11 @@ or vector of times used in the function} \item{DEPOCE}{the difference
 between the two MPOL or CVPOL for each time} \item{TIinf}{lower confidence
 band for the difference} \item{TIsup}{upper confidence band for the
 difference}
+\item{biv_surv}{Logical indicator equal to TRUE when both
+models are bivariate joint survival models.}
+\item{mixed.comparison}{Logical indicator equal to TRUE when
+the comparison involves a standard joint frailty model and
+a bivariate joint survival model.}
 }
 \description{
 This function computes the difference of two EPOCE estimates (CVPOL and
@@ -42,8 +47,47 @@ two joint models, and VARIANCE is the empirical variance of the difference
 of individuals contributions to the prognostic observed log-likelihoods of
 the two joint models.
 
+Bivariate joint survival models (biv_surv = TRUE) can be compared provided
+that EPOCE estimates are obtained for the same subjects, observed event
+histories, prediction times, time units and validation method.
 The estimators of EPOCE from arguments epoce1 and epoce2 must have been
 computed on the same dataset and with the pred.times.
+
+
+\bold{Comparison of joint frailty and bivariate joint survival models}
+
+Comparisons between two standard joint frailty models,
+two bivariate joint survival models, or a standard joint frailty
+model and a bivariate joint survival model are supported.
+
+When at least one model is bivariate, EPOCE estimates must be
+obtained for the same subjects, observed event histories,
+prediction times, time units and validation method.
+
+Mixed comparisons require at most one observed non-terminal
+event per subject in the evaluation data.
+
+Individual contributions are aligned using subject identifiers.
+Observed terminal and non-terminal event histories and terminal
+risk sets must be identical.
+
+The standard joint frailty model retains the original
+construction of the recurrent event history at prediction times.
+Consequently, mixed comparisons may reflect differences both
+in the fitted models and in the information included in the
+predictive likelihood at the prediction time.
+
+For other comparisons, EPOCE estimates must be computed
+on the same evaluation dataset, at the same prediction times
+and using the same validation method.
+
+The difference is computed as the EPOCE estimate of the first
+model minus that of the second model.
+Negative values indicate a lower estimated prognostic loss
+for the first model, whereas positive values indicate a lower
+estimated prognostic loss for the second model.
+A tracking interval excluding zero indicates a difference
+in predictive accuracy at the corresponding prediction time.
 }
 \examples{
 
@@ -78,6 +122,74 @@ diff <- Diffepoce(epoce1,epoce2)
 
 print(diff)
 plot(diff)
+
+
+# Example for bivariate joint survival models
+data(readmission)
+
+readmission_biv <- readmission[order(readmission$id,
+                                    readmission$t.start,
+                                    readmission$t.stop),]
+
+readmission_biv$event <- as.integer(readmission_biv$event==1 &
+  ave(as.integer(readmission_biv$event==1),
+      readmission_biv$id,FUN=cumsum)==1)
+
+# First bivariate joint survival model
+biv1 <- frailtyPenal(
+  Surv(t.start,t.stop,event)~cluster(id)+sex+dukes+terminal(death),
+  formula.terminalEvent=~sex+dukes,
+  data=readmission_biv,
+  biv_surv=TRUE,Alpha="None",recurrentAG=TRUE,
+  n.knots=10,kappa=c(100,100))
+
+# Second model without dukes
+biv2 <- frailtyPenal(
+  Surv(t.start,t.stop,event)~cluster(id)+sex+terminal(death),
+  formula.terminalEvent=~sex,
+  data=readmission_biv,
+  biv_surv=TRUE,Alpha="None",recurrentAG=TRUE,
+  n.knots=10,kappa=c(100,100))
+
+temps <- c(0,150,450)
+
+epoce1 <- epoce(biv1,temps)
+epoce2 <- epoce(biv2,temps)
+
+diff_biv <- Diffepoce(epoce1,epoce2)
+
+print(diff_biv)
+plot(diff_biv)
+
+# Comparison between a standard joint frailty model and a bivariate joint survival model.
+# Both models are fitted on the same dataset 
+# containing at most one observed non-terminal event per subject.
+
+joint_standard <- frailtyPenal(
+  Surv(t.start, t.stop, event) ~
+    cluster(id) + sex + dukes + terminal(death),
+  formula.terminalEvent = ~ sex + dukes,
+  data = readmission_biv,
+  biv_surv = FALSE,
+  Alpha = "None",
+  recurrentAG = TRUE,
+  RandDist = "LogN",
+  hazard = "Weibull"
+)
+
+epoce_standard <- epoce(joint_standard, temps)
+epoce_biv <- epoce(biv1, temps)
+
+# Difference: bivariate minus standard joint frailty model
+diff_mixed <- Diffepoce(epoce_biv, epoce_standard)
+
+print(diff_mixed)
+plot(diff_mixed)
+
+# A negative difference indicates a lower prediction loss
+# for the bivariate model.
+# Interpretation should account for differences in the
+# construction of the event history at prediction times.
 
 
 #Example for joint models with a biomarker

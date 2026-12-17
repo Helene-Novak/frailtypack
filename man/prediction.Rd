@@ -3,7 +3,7 @@
 \name{prediction}
 \alias{prediction}
 \title{Prediction probabilities for Cox proportional hazard, Shared, Joint frailty
-models, Joint models for longitudinal data and a terminal event and
+models, bivariate joint survival models, Joint models for longitudinal data and a terminal event and
 Trivariate joint model for longitudinal data, recurrent events and a
 terminal event (linear and non-linear).}
 \usage{
@@ -11,8 +11,9 @@ prediction(fit, data, data.Longi, t, window, event="Both", conditional =
 FALSE, MC.sample=0, individual)
 }
 \arguments{
-\item{fit}{A frailtyPenal, jointPenal, longiPenal, trivPenal or trivPenalNL
-object.}
+\item{fit}{A frailtyPenal, jointPenal, jointNestedPenal, longiPenal, trivPenal or trivPenalNL
+object. Bivariate joint survival models fitted with biv_surv = TRUE are
+represented by jointPenal objects.}
 
 \item{data}{Data frame for the prediction. See Details.}
 
@@ -25,7 +26,10 @@ longitudinal data. See Details.}
 
 \item{event}{Only for joint and shared models. The type of event you want to
 predict : "Terminal" for a terminal event, "Recurrent" for a recurrent event
-or "Both". Default value is "Both". For joint nested model, only 'Terminal'
+or "Both". 
+For bivariate joint survival models (biv_surv = TRUE), use "Non-terminal"
+instead of "Recurrent" to predict the first non-terminal event.
+Default value is "Both". For joint nested model, only 'Terminal'
 is allowed.  In a shared model, if you want to predict a new recurrent event
 then the argument "Recurrent" should be use. If you want to predict a new
 event from clustered data, do not use this option.}
@@ -36,15 +40,18 @@ methods. Default is FALSE.}
 
 \item{MC.sample}{Number of samples used to calculate confidence bands with a
 Monte-Carlo method (with a maximum of 1000 samples). If MC.sample=0 (default
-value), no confidence intervals are calculated.}
+value), no confidence intervals are calculated.
+For bivariate joint survival models, MC.sample must be zero or an integer
+between 2 and 1000.
+Monte-Carlo confidence intervals require a valid estimated
+parameter variance-covariance matrix.}
 
 \item{individual}{Only for joint nested model. Vector of individuals (of the
 same family) you want to make prediction.}
 }
 \value{
 The following components are included in a 'predFrailty' object obtained by
-using prediction function for Cox proportional hazard and shared frailty
-model.
+using prediction function for Cox proportional hazard and shared frailty models.
 
 \item{npred}{Number of individual predictions} \item{x.time}{A vector of
 prediction times of interest (used for plotting predictions): vector of
@@ -59,28 +66,45 @@ limit of Monte-Carlo confidence interval for each prediction}
 make predictions}
 
 The following components are included in a 'predJoint' object obtained by
-using prediction function for joint frailty model.
+using prediction function for joint frailty and bivariate joint survival models.
 
 \item{npred}{Number of individual predictions} \item{x.time}{A vector of
 prediction times of interest (used for plotting predictions): vector of
 prediction times t if fixed window. Otherwise vector of prediction times
 t+w} \item{window}{Prediction window or vector of prediction windows}
-\item{group}{Id of each patient} \item{pred1}{Estimation of probability of
-type 1: exactly j recurrences} \item{pred2}{Estimation of probability of
-type 2: at least j recurrences} \item{pred3}{Estimation of probability of
-type 3} \item{pred1_rec}{Estimation of prediction of relapse}
-\item{icproba}{Logical value. Were confidence intervals estimated ?}
-\item{predlow1}{Lower limit of Monte-Carlo confidence interval for
-probability of type 1} \item{predhigh1}{Upper limit of Monte-Carlo
-confidence interval for probability of type 1} \item{predlow2}{Lower limit
-of Monte-Carlo confidence interval for probability of type 2}
-\item{predhigh2}{Upper limit of Monte-Carlo confidence interval for
-probability of type 2} \item{predlow3}{Lower limit of Monte-Carlo confidence
-interval for probability of type 3} \item{predhigh3}{Upper limit of
-Monte-Carlo confidence interval for probability of type 3}
+
+\item{group}{Id of each patient}
+\item{pred1}{Prediction of the terminal event given exactly j recurrences.
+Not returned for bivariate joint survival models since pred1 and pred2 are identical.}
+\item{pred2}{Prediction of the terminal event given at least j recurrences,
+or given the observed non-terminal event history for biv_surv = TRUE.}
+\item{pred3}{Prediction of the terminal event ignoring the individual
+recurrent or non-terminal event history.}
+\item{pred1_rec}{Prediction of a new recurrent event or, for biv_surv = TRUE,
+net probability of the first non-terminal event. Equal to zero if the
+non-terminal event has already occurred at the prediction time.}
+\item{icproba}{Logical value. Were confidence intervals estimated?}
+\item{predlow1}{Lower limit of Monte-Carlo confidence interval for pred1.
+Not returned for bivariate joint survival models since pred1 and pred2 are identical.}
+\item{predhigh1}{Upper limit of Monte-Carlo confidence interval for pred1.
+Not returned for bivariate joint survival models since pred1 and pred2 are identical.}
+\item{predlow2}{Lower limit of Monte-Carlo confidence interval for pred2.}
+\item{predhigh2}{Upper limit of Monte-Carlo confidence interval for pred2.}
+\item{predlow3}{Lower limit of Monte-Carlo confidence interval for pred3.}
+\item{predhigh3}{Upper limit of Monte-Carlo confidence interval for pred3.}
 \item{predhigh1_rec}{Upper limit of Monte-Carlo confidence interval for
-prediction of relapse} \item{predlow1_rec}{Lower limit of Monte-Carlo
-confidence interval for prediction of relapse}
+the recurrent or non-terminal event prediction.}
+\item{predlow1_rec}{Lower limit of Monte-Carlo confidence interval for
+the recurrent or non-terminal event prediction.}
+\item{biv_surv}{Logical indicator of a bivariate joint survival model.}
+\item{pred_terminal}{Alias for pred2 for bivariate joint survival models,
+when terminal predictions are requested.}
+\item{pred_nonterminal}{Alias for pred1_rec for bivariate joint survival models,
+when non-terminal predictions are requested.}
+\item{prediction.method}{Integration method for bivariate predictions:
+"Analytic Gamma" or "Gauss-Hermite".}
+\item{nonterminal.definition}{Definition of the non-terminal predicted
+probability for bivariate models: "net".}
 
 The following components are included in a 'predLongi' object obtained by
 using prediction function for joint models with longitudinal data.
@@ -173,7 +197,7 @@ between t and t+w (with t fixed, but with a varying window of prediction w);
 the next w (ie, for a varying prediction time t, but for a fixed window of
 prediction). See Details.
 
-\bold{For Joint Frailty model}
+\bold{For standard Joint Frailty models (biv_surv = FALSE)}
 
 Prediction for two types of event can be calculated : for a terminal event
 or for a new recurrent event, knowing patient's characteristics.
@@ -225,6 +249,39 @@ Details.
 With Gaussian frailties (\eqn{\eta}), the same expressions are used but with
 u\out{<sub>i</sub>}\out{<sup>J</sup>} replaced by \eqn{exp}(J\eqn{\eta}\out{<sub>i</sub>}) and \eqn{g(\eta)}
 corresponds to the Gaussian distribution.
+
+\bold{For bivariate joint survival models (biv_surv = TRUE)}
+
+Prediction for two types of event can be calculated: for a terminal event
+or for a first non-terminal event, knowing patient's characteristics.
+Each subject can experience at most one non-terminal event. Exposure to the
+non-terminal hazard stops after this event, whereas the terminal hazard
+remains active. The association parameter alpha is fixed at 1.
+
+\bold{ - Prediction of the terminal event knowing patients' characteristics : }
+
+Two types of marginal probabilities are computed:
+
+- a prediction of the terminal event between t and t+w given survival to t
+and the observed non-terminal event history (pred2).
+
+- a prediction of the terminal event between t and t+w given survival to t,
+without conditioning on the individual non-terminal event history (pred3).
+
+\bold{ - Prediction of the first non-terminal event knowing patients' characteristics : }
+
+The net probability of experiencing the first non-terminal event between
+t and t+w is calculated given survival and absence of a non-terminal event
+at time t (pred1_rec). If the non-terminal event has already occurred at
+time t, this probability is equal to zero.
+
+This probability does not account for death as a competing event during
+the prediction window.
+
+Integration over the shared frailty is performed analytically for gamma
+frailty and using Gauss-Hermite quadrature for log-normal frailty.
+Confidence intervals can be calculated using the Monte-Carlo method.
+See Details for the analytical expressions.
 
 \bold{For Joint Nested Frailty models}
 
@@ -366,7 +423,7 @@ between t and t+w (with t fixed, but with a varying window of prediction w);
 the next w (ie, for a varying prediction time t, but for a fixed window of
 prediction). See Details.
 
-\bold{For Joint Frailty model}
+\bold{For standard Joint Frailty models (biv_surv = FALSE)}
 
 Prediction for two types of event can be calculated : for a terminal event
 or for a new recurrent event, knowing patient's characteristics.
@@ -426,6 +483,68 @@ Details.
 With Gaussian frailties (\eqn{\eta}), the same expressions are used but with
 \eqn{{u_i}^{J}} replaced by \eqn{\exp(J\eta_i)} and \eqn{g(\eta)}
 corresponds to the Gaussian distribution.
+
+\bold{For bivariate joint survival models (biv_surv = TRUE)}
+
+Prediction for two types of event can be calculated: for a terminal event
+or for a first non-terminal event, knowing patient's characteristics.
+Each subject can experience at most one non-terminal event and alpha is
+fixed at 1.
+
+Let \eqn{T_{Ni}} and \eqn{T_{Di}} denote the non-terminal and terminal
+event times, respectively, and let \eqn{J_i(t)=I(T_{Ni}\leq t)}.
+The non-terminal exposure time is \eqn{q_i(t)=\min(t,T_{Ni})}, with
+\eqn{T_{Ni}=+\infty} when no non-terminal event has been observed.
+
+Let \eqn{A_{Ni}(s)} and \eqn{A_{Di}(s)} denote the cumulative hazards
+adjusted for covariates:
+\deqn{A_{Ni}(s)=\Lambda_{N0}(s)\exp(X_{Ni}^{T}\beta_N)}
+\deqn{A_{Di}(s)=\Lambda_{D0}(s)\exp(X_{Di}^{T}\beta_D).}
+
+Conditional on the shared multiplicative frailty \eqn{u_i}, the contribution
+of the observed history up to time t, apart from factors independent of u,
+is
+\deqn{L_i(u,t)=u^{J_i(t)}\exp[-u\{A_{Ni}(q_i(t))+A_{Di}(t)\}].}
+
+Let \eqn{g(u)} denote the density of the shared multiplicative frailty and
+\deqn{\Delta A_{Di}=A_{Di}(t+w)-A_{Di}(t)}
+\deqn{\Delta A_{Ni}=A_{Ni}(t+w)-A_{Ni}(t).}
+
+\bold{ - Prediction of the terminal event knowing patients' characteristics : }
+
+Two types of marginal probabilities are computed:
+
+- a prediction of the terminal event between t and t+w given the observed
+non-terminal event history:
+
+\deqn{P_i^2(t,t+w)=
+\frac{\int_0^\infty[1-\exp(-u\Delta A_{Di})]L_i(u,t)g(u)du}
+{\int_0^\infty L_i(u,t)g(u)du}.}
+
+- a prediction of the terminal event between t and t+w without conditioning
+on the individual non-terminal event history:
+
+\deqn{P_i^3(t,t+w)=
+\frac{\int_0^\infty[1-\exp(-u\Delta A_{Di})]\exp[-uA_{Di}(t)]g(u)du}
+{\int_0^\infty\exp[-uA_{Di}(t)]g(u)du}.}
+
+\bold{ - Prediction of the first non-terminal event knowing patients' characteristics : }
+
+If \eqn{J_i(t)=0}, the net probability of the first non-terminal event
+between t and t+w is given by
+
+\deqn{P_i^N(t,t+w)=
+\frac{\int_0^\infty[1-\exp(-u\Delta A_{Ni})]L_i(u,t)g(u)du}
+{\int_0^\infty L_i(u,t)g(u)du}.}
+
+If \eqn{J_i(t)=1}, then \eqn{P_i^N(t,t+w)=0}.
+This is a net probability, not a cumulative incidence accounting for
+death as a competing event during the prediction window.
+
+Integration is performed analytically for gamma frailty. For log-normal
+frailty, \eqn{u=\exp(v)}, with \eqn{v\sim N(0,\sigma^2)}, and numerical
+integration over v is performed using Gauss-Hermite quadrature.
+See Details for the analytical expressions.
 
 \bold{For Joint Nested Frailty models}
 
@@ -510,6 +629,36 @@ Otherwise, you can have a variable prediction time and a fixed window.
 both prediction time t and window. \preformatted{prediction(fit, datapred,
 t=10, window=5)}
 
+
+\bold{Analytical predictions for bivariate joint survival models}
+
+For gamma frailty with mean 1 and variance \eqn{\theta>0}, the conditional
+frailty distribution given survival to t and the non-terminal event history
+is gamma with shape and rate parameters
+\deqn{a_i(t)=1/\theta+J_i(t)}
+\deqn{b_i(t)=1/\theta+A_{Ni}(q_i(t))+A_{Di}(t).}
+
+The predictive probabilities are calculated analytically:
+\deqn{P_i^2(t,t+w)=
+1-\left(\frac{b_i(t)}{b_i(t)+\Delta A_{Di}}\right)^{a_i(t)}}
+\deqn{P_i^3(t,t+w)=
+1-\left(\frac{1/\theta+A_{Di}(t)}{1/\theta+A_{Di}(t+w)}\right)^{1/\theta}}
+\deqn{P_i^N(t,t+w)=
+1-\left(\frac{b_i(t)}{b_i(t)+\Delta A_{Ni}}\right)^{a_i(t)}}
+for subjects without an observed non-terminal event at time t.
+Otherwise, \eqn{P_i^N(t,t+w)=0}.
+
+The limiting case of zero frailty variance is also handled. No Gauss-Laguerre
+quadrature is required for gamma bivariate predictions.
+
+Confidence intervals are calculated using the existing Monte-Carlo method,
+drawing parameters independently using their estimated marginal variances.
+Analytical integration is used for gamma frailty and Gauss-Hermite quadrature
+for log-normal frailty at each simulated parameter vector.
+Both confidence limits of the non-terminal prediction are zero after the
+first non-terminal event.
+
+
 The data frame building is an important step. It will contain profiles of
 patient on which you want to do predictions. To make predictions on a Cox
 proportional hazard or a shared frailty model, only covariates need to be
@@ -526,6 +675,8 @@ datapred[3,] <- c(1,60) # man, 60 years old }
 \bold{Time-dependent covariates:} In the context of time-dependent
 covariate, the last previous value of the covariate is used before the time
 t of prediction.
+#' Time-dependent covariates and regression coefficients are not yet implemented
+for predictions from bivariate joint survival models (biv_surv = TRUE).
 
 It should be noted, that in a data frame for both marginal and conditional
 prediction on a shared frailty model for clustered data, the group must be
@@ -573,6 +724,23 @@ c(100,0,3,2,2) # patient 3 did not relapse }
 
 The data can also be the dataset used to fit the joint model. In this case,
 you will obtain as many prediction rows as patients.
+
+\bold{For bivariate joint survival models (biv_surv = TRUE)}
+
+The prediction data frame must contain the subject identifier, non-terminal
+event time, event indicator and covariates, using the variable names of
+the fitted model. At most one non-terminal event may be supplied per subject.
+For subjects without an observed non-terminal event, the event indicator
+must be set to zero. Events occurring after the prediction time are ignored.
+Event times must use the same time origin and units as the fitted model.
+Factor levels must be consistent with those used for model estimation.
+
+Bivariate predictions require time-constant covariates and coefficients,
+a single baseline hazard stratum and continuous follow-up from time zero.
+Left truncation, interrupted follow-up, interval censoring and weighted
+nested case-control predictions are not supported.
+Subjects must be alive and under observation at the prediction landmark.
+These conditions must be checked by the user.
 
 Finally, for the predictions using joint models for longitudinal data and a
 terminal event and trivariate joint models, a data frame with the history of
@@ -747,6 +915,52 @@ pred.joint <- prediction(joi,datapredj,t=100,window=seq(50,1500,50),
 event = "Both",MC.sample=100)
 plot(pred.joint,conf.bands=TRUE)
 # each y-value of the plot corresponds to the prediction between [100,x]
+
+
+#############################################################################
+### prediction on a BIVARIATE joint survival model ###########################
+#############################################################################
+
+
+data(readmission)
+library("dplyr")
+
+# Keep the first non-terminal event and the terminal follow-up
+readmission_biv <- readmission \%>\% arrange(id,t.stop) \%>\% group_by(id) \%>\%
+  mutate(first_event = event == 1 & cumsum(event == 1) == 1,
+         last_obs = row_number() == n()) \%>\%
+  filter(first_event | last_obs) \%>\%
+  mutate(event = as.integer(first_event),
+         t.start = lag(t.stop,default=0),
+         death = ifelse(last_obs,death,0)) \%>\%
+  ungroup() \%>\% dplyr::select(-first_event,-last_obs)
+
+# Estimation of the bivariate joint survival model
+joi_biv <- frailtyPenal(Surv(t.start,t.stop,event) ~ cluster(id)+sex+dukes+terminal(death),
+  formula.terminalEvent=~sex+dukes,data=readmission_biv,
+  biv_surv=TRUE,Alpha="None",recurrentAG=TRUE,n.knots=10,kappa=c(100,100))
+
+# Construction of the data frame for predictions
+datapred_biv <- data.frame(id=1:3,t.start=c(0,0,0),t.stop=c(100,380,600),
+  event=c(1,1,0),
+  sex=factor(rep(levels(readmission_biv$sex)[1],3),levels=levels(readmission_biv$sex)),
+  dukes=factor(rep(levels(readmission_biv$dukes)[2],3),levels=levels(readmission_biv$dukes)))
+
+# Prediction of the terminal event between 100 and 600
+pred_biv0 <- prediction(joi_biv,datapred_biv,t=100,window=500,event="Terminal")
+print(pred_biv0)
+
+# Prediction of the first non-terminal event between 100 and 600
+pred_biv1 <- prediction(joi_biv,datapred_biv,t=100,window=500,event="Non-terminal")
+print(pred_biv1)
+
+#' # Varying prediction times, fixed window (with confidence intervals)
+pred_biv2 <- prediction(joi_biv,datapred_biv,t=c(0,150,450),window=100,
+  event="Both",MC.sample=100)
+print(pred_biv2)
+plot(pred_biv2,conf.bands=TRUE)
+# The non-terminal prediction is zero after the first non-terminal event.
+
 
 #############################################################################
 ### prediction on a JOINT model for longitudinal data and a terminal event ####

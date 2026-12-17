@@ -156,6 +156,7 @@ importFrom(stats,
   model.frame,
   model.matrix,
   model.response,
+  na.fail,
   na.pass,
   optimize,
   pchisq,
@@ -182,6 +183,8 @@ importFrom(stats,
 importFrom(tidyr,drop_na)
 importFrom(utils,
   flush.console,
+  head,
+  tail,
   type.convert
 )
 useDynLib("frailtypack", .registration = TRUE, .fixes = "C_")

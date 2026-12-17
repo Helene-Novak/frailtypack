@@ -19,7 +19,10 @@ The following several classes of frailty models using a penalized likelihood est
 
 3) Nested frailty models for hierarchically clustered data (with 2 levels of clustering) by including two iid gamma random effects.
 
-4) Joint frailty models in the context of the joint modelling for recurrent events with terminal event for clustered data or not. A joint frailty model for two semi-competing risks and clustered data is also proposed.
+4) Joint frailty models in the context of the joint modelling for recurrent events with terminal event for clustered data or not. 
+A joint frailty model for two semi-competing risks and clustered data is also proposed.
+A bivariate joint survival model with shared frailty is also available 
+for the analysis of a composite endpoint including two survival endpoints (time to first non-terminal event and time to terminal event).
 
 5) Joint general frailty models in the context of the joint modelling for recurrent events with terminal event data with two independent frailty terms.
 
@@ -38,7 +41,15 @@ with the possibility to use a mediation analysis model.
 
 12) Joint frailty-copula models for the validation of surrogate endpoints in multiple randomized clinical trials with failure-time endpoints.
 
-13) Generalized shared and joint frailty models for recurrent and terminal events. Proportional hazards (PH), additive hazard (AH), proportional odds (PO) and probit models are available in a fully parametric framework. 
+13) Generalized shared and joint frailty models for recurrent and terminal events. Proportional hazards (PH), 
+additive hazard (AH), proportional odds (PO) and probit models are available in a fully parametric framework. 
+For PH and AH models, it is possible to consider type-varying coefficients and flexible 
+semiparametric hazard function.  Prediction values are available (for a terminal event or for a new recurrent event). 
+Left-truncated (not for Joint model), right-censored data, interval-censored data (only for Cox proportional hazard and shared frailty model) 
+and strata are allowed. In each model, the random effects have the gamma or normal 
+distribution. Now, you can also consider time-varying covariates 
+effects in Cox, shared and joint frailty models (1-5). The package 
+includes concordance measures for Cox proportional hazards models and for shared frailty models. 
 
 14) Competing Joint Frailty Model: A single type of recurrent event and two terminal events. 
 
@@ -47,7 +58,17 @@ with the possibility to use a mediation analysis model.
  General Joint Frailty Models. Each design includes two primary functions: a 
  power function, which computes power given a specified sample size; 
  and a sample size function, which computes the required sample size to achieve 
- a specified power.
+ a specified power. Power and sample size calculations are also available for bivariate
+ joint survival models with shared gamma frailty. Dynamic predictions
+ and predictive accuracy assessment using EPOCE are provided for
+ bivariate joint survival models with gamma or log-normal frailty.
+
+16) Weibull Illness-Death model with or without shared frailty
+between transitions. Left-truncated and right-censored data are allowed. 
+
+17) Weibull Competing risks model with or without shared frailty between the 
+transitions. Left-truncated and right-censored data are allowed. Moreover, 
+the package can be used with its shiny application, in a local mode or by following the link below.
 
 The package includes concordance measures for Cox proportional hazards models and for shared frailty models.
 Now, you can also consider time-varying covariates effects in Cox, shared and joint frailty models (1-5).
@@ -56,7 +77,7 @@ of parallelization through OpenMP.
 Moreover, the package can be used with its shiny application, in a local mode or by following the link below. 
 
 \tabular{ll}{ Package: \tab frailtypack\cr Type: \tab Package\cr Version:
-\tab 3.7.0 \cr Date: \tab 2025-03-06\cr License: \tab GPL (>= 2.0)\cr
+\tab 3.9.0 \cr Date: \tab 2026-12-17\cr License: \tab GPL (>= 2.0)\cr
 LazyLoad: \tab no\cr }
 }
 \examples{
@@ -80,6 +101,43 @@ cluster(id)+sex+dukes+charlson+terminal(death),
 formula.terminalEvent=~sex+dukes+charlson,
 data=readmission,n.knots=10,kappa=c(100,100),
 recurrentAG=FALSE,hazard="Splines")
+
+###--- Bivariate joint survival model with frailty ---###
+# time to first non-terminal event and time to terminal event)
+library("dplyr")
+data(readmission)
+# First readmission per patient
+first_event <- readmission \%>\%
+  filter(event == 1) \%>\%
+  slice_min(t.stop, by = id, n = 1, with_ties = FALSE) \%>\%
+  mutate(t.start = 0, event = 1)
+# Last observation per patient
+terminal_obs <- readmission \%>\%
+  slice_max(t.stop, by = id, n = 1, with_ties = FALSE) \%>\%
+  mutate(event = 0) \%>\%
+  left_join(
+    first_event \%>\% dplyr::select(id, first_event_time = t.stop),
+    by = "id"
+  ) \%>\%
+  mutate(t.start = coalesce(first_event_time, 0)) \%>\%
+  dplyr::select(-first_event_time)
+# Combine observations and calculate interval durations
+readmission_first <- bind_rows(first_event, terminal_obs) \%>\%
+  arrange(id, t.start, t.stop) \%>\%
+  mutate(time = t.stop - t.start)
+
+modJoint.biv_surv <- frailtyPenal(
+  Surv(t.start, t.stop, event) ~
+    cluster(id) + sex + dukes + charlson + terminal(death),
+  formula.terminalEvent = ~ sex + dukes + charlson,
+  data = readmission_first,
+  n.knots = 8,
+  kappa = c(100, 100),
+  recurrentAG = TRUE,
+  hazard = "Splines",
+  biv_surv = TRUE,
+  Alpha = "None"
+)
 
 ###--- General Joint model (recurrent and terminal events) with 2 covariates ---###
 data(readmission)
@@ -229,6 +287,6 @@ penalized likelihood estimation. \emph{Statistics in Medecine}, \bold{25},
 Virginie Rondeau, Juan R. Gonzalez, Yassin Mazroui, Audrey Mauguen, 
 Amadou Diakite, Alexandre Laurent, Myriam Lopez, Agnieszka Krol, 
 Casimir L. Sofeu, Denis Rustand, Quentin Le Coent, Lacey Etzkorn, Romain Pierlot,
-Derek Dinart and Adrien Orué
+Derek Dinart, Adrien Orué and Hélène Novakowski
 }
 \keyword{package}

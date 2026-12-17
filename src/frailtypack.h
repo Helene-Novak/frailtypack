@@ -22,7 +22,8 @@ F77_SUB(cvpl)(int *nobs, int *nsujet, int *groupe0, int *c0, int *cdc0, int *nva
                         int *nbintervR0, int *nbintervDC0, int *np, double *b,
                         double *H_1, double *t00, double *t10, double *t0dc0,
                         double *t1dc0, int *nt, double *valT, double *rl_cond,
-                        double *epoir, double *contribt, double *atrisk);
+                        double *epoir, double *contribt, double *atrisk, 
+                        int *biv_surv0, int *indic_alpha0, int *cvpol0); /*!> ajout biv_surv 12/2026 Hélène*/
 
 void
 F77_SUB(cvpl_logn)(int *nobs, int *nsujet, int *groupe0, int *c0, int *cdc0, int *nva10,
@@ -31,7 +32,8 @@ F77_SUB(cvpl_logn)(int *nobs, int *nsujet, int *groupe0, int *c0, int *cdc0, int
                         int *nbintervR0, int *nbintervDC0, int *np, double *b,
                         double *H_1, double *t00, double *t10, double *t0dc0,
                         double *t1dc0, int *nt, double *valT, double *rl_cond,
-                        double *epoir, double *contribt, double *atrisk);
+                        double *epoir, double *contribt, double *atrisk, 
+                        int *biv_surv0, int *indic_alpha0, int *cvpol0); /*!> ajout biv_surv 12/2026 Hélène*/
 
 void
 F77_SUB(cvpl_long)(int *ng0, int *nsujet0, int *nsujety0, int *groupe0, int *groupey0,
@@ -177,7 +179,8 @@ F77_SUB(predict)(int *np, double *b, int *nz, int *nbintervR, int *nbintervDC, i
                         double *predAllhigh2, double *predAlllow3, double *predAllhigh3,
                         double *predAlllow1R, double *predAllhigh1R, int *icproba,
                         int *nsample, int *intcens, double *trunctime, double *lowertime,
-                        double *uppertime, int *movingwindow, double *timeAll, int *modeltype, int *indic_alpha);
+                        double *uppertime, int *movingwindow, double *timeAll, int *modeltype, 
+                        int *indic_alpha, int *biv_surv0);  /*!> ajout biv_surv 12/2026 Hélène*/
 
 void
 F77_SUB(predict_biv)(int *np, double *b, int *nz, int *nva20, int *nva30, int *nb_re0, int *nzyd,

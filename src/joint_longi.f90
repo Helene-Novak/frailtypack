@@ -6124,6 +6124,7 @@ double precision function funcG2(frail2,frail,numpat,nmescur,ut2cur,mu,ycurrent,
 end function funcG2
 subroutine integralcl(t1dc,the,zi,n,alpha,xx)
   use tailles,only:npmax
+  use, intrinsic :: ieee_arithmetic, only: ieee_value, ieee_quiet_nan  !> ajout 12/2026 Hélène warning installation
   implicit none
   double precision,intent(out)::xx
   double precision::t1dc
@@ -6136,11 +6137,18 @@ subroutine integralcl(t1dc,the,zi,n,alpha,xx)
   double precision::lim=1d-9
   double precision::res,res1,res2,res3
   som=0.0d0
+  j=0  !> ajout 12/2026 Hélène warning installation
   do k = 2,n-1
     if ((t1dc.ge.zi(k-1)).and.(t1dc.lt.zi(k)))then
         j = k-1
     end if
   end do
+  
+  !> ajout 12/2026 Hélène warning installation
+  if (j.eq.0) then ! Aucun intervalle de noeuds valide trouve
+      xx=ieee_value(0.d0,ieee_quiet_nan)
+      return
+  endif
 
   do k=1,j-1
     res = FF(zi(k+1)-lim,alpha,n,zi)-FF(zi(k),alpha,n,zi)

@@ -8,7 +8,7 @@
     use comon,only:etaD,betaD,etaT,betaT,nstRec, &
     t0,t1,t1dc,c,cdc,nsujet,nva,nva1,nva2, &
     effet,stra,ve,vedc,ng,g,nig,indic_ALPHA,ALPHA,theta, &
-    auxig,aux1,aux2,res1,res3,kkapa,nb_gl
+    auxig,aux1,aux2,res1,res3,kkapa,nb_gl,biv_surv !> ajout biv_surv 12/2026 Hélène
     use residusM
     use comongroup,only:vet,vet2
 
@@ -26,8 +26,9 @@
 
     double precision,dimension(np)::bh
     double precision,dimension(ngmax)::res2,res1dc,res2dc &
-    ,res3dc,integrale1,integrale2,integrale3
-    double precision::int,logGammaJ
+    ,res3dc,integrale1,integrale2,integrale3,logintegrale3 !> vraisemblance analytique pour biv_surv 12/2026 Hélène
+
+    double precision::int,logGammaJ,shape_gamma,rate_gamma !> shape_gamma = a_i; rate_gamma  = A_i vraisemblance analytique pour biv_surv 12/2026 Hélène
 
     kkapa=k0
     choix=0
@@ -72,6 +73,7 @@
         integrale1(k) = 0.d0
         integrale2(k) = 0.d0
         integrale3(k) = 0.d0
+        logintegrale3(k) = 0.d0 !> vraisemblance analytique pour biv_surv 12/2026 Hélène
         aux1(k)=0.d0
         aux2(k)=0.d0
     end do
@@ -156,16 +158,60 @@
     end do
 
 !**************INTEGRALES ****************************
-    do ig=1,ng
-        auxig=ig
-        choix = 3
-        call gaulagJ(int,choix,nb_gl)
-        integrale3(ig) = int !moins bon
-        !if(integrale3(ig).lt.1.d-300)then
-        !    integrale3(ig) = 1.d-300
-        !endif
-    end do
-!************* FIN INTEGRALES **************************
+!> vraisemblance analytique si biv_surv=1 12/2026 Hélène
+    if (biv_surv.eq.1) then
+    ! ==============================================================
+    ! MODELE BIVARIATE :alpha = 1, donc l'intégrale sur la frailty gamma est analytique.
+    
+    ! I_i = Gamma(a_i) / A_i**a_i   
+    ! avec a_i = N_i + delta_i^D + 1/theta    
+    !  &   A_i = R_i + Lambda_i + 1/theta
+    !
+    ! Dans frailtypack :
+    !   N_i       = nig(ig)
+    !   delta_i^D = cdc(ig)
+    !   R_i       = res1(ig) - res3(ig)
+    !   Lambda_i  = aux1(ig)
+    !
+    ! On calcule DIRECTEMENT log(I_i) afin d'éviter overflow / underflow lors du calcul de Gamma(a_i)/A_i**a_i.
+    ! ==============================================================
+
+        do ig=1,ng
+            shape_gamma = dble(nig(ig)) &
+                        + dble(cdc(ig)) &
+                        + 1.d0/theta
+            rate_gamma = (res1(ig)-res3(ig)) &
+                       + aux1(ig) &
+                       + 1.d0/theta
+                       
+            ! Sécurité numérique : le taux doit être strictement positif
+            if (rate_gamma.le.0.d0) then 
+              funcpajweib = -1.d9 
+              goto 123 
+            endif 
+
+            logintegrale3(ig) = logGammaJ(shape_gamma) - shape_gamma*dlog(rate_gamma)
+        end do
+    else ! JFM original : quadrature de Gauss-Laguerre inchangée
+        do ig=1,ng
+            auxig=ig
+            choix=3
+            call gaulagJ(int,choix,nb_gl)
+            integrale3(ig) = int !moins bon
+            !if(integrale3(ig).lt.1.d-300)then
+            !    integrale3(ig) = 1.d-300
+            !endif
+            
+            ! Sécurité numérique : le taux doit être strictement positif
+            if (integrale3(ig).le.0.d0) then 
+              funcpajweib=-1.d9 
+              goto 123 
+            endif 
+
+            logintegrale3(ig)=dlog(integrale3(ig))
+        end do
+    endif
+!************* FIN INTEGRALES **************************!>
 
     res = 0.d0
 
@@ -174,22 +220,35 @@
         if(cpt(k).gt.0)then
             if(theta.gt.(1.d-8)) then
 !cccc ancienne vraisemblance : pour calendar sans vrai troncature cccccccc
-                if (integrale3(k).eq.0.d0) then
-                    res= res + res2(k) &
-!--      pour le deces:
-                    + res2dc(k)- logGammaJ(1./theta)-dlog(theta)/theta-112.d0
-                else
-                    res= res + res2(k) &
-!--      pour le deces:
-                    + res2dc(k)- logGammaJ(1./theta)-dlog(theta)/theta+dlog(integrale3(k))
-                endif
+              if (biv_surv.eq.1) then  !> ajout vraisemblance analytique pour biv_surv 12/2026 Hélène
+                  res= res + res2(k) &
+  !--      pour le deces:
+                  + res2dc(k)- logGammaJ(1./theta)-dlog(theta)/theta+logintegrale3(k)
+              else !> fin ajout
+                  if (integrale3(k).eq.0.d0) then
+                      res= res + res2(k) &
+  !--      pour le deces:
+                      + res2dc(k)- logGammaJ(1./theta)-dlog(theta)/theta-112.d0
+                  else
+                      res= res + res2(k) &
+  !--      pour le deces:
+                      + res2dc(k)- logGammaJ(1./theta)-dlog(theta)/theta+dlog(integrale3(k))
+                  endif
+              endif 
             else
-!*************************************************************************
-!     developpement de taylor d ordre 3
-!*************************************************************************
-!                   write(*,*)'************** TAYLOR *************'
-                res= res + res2(k)+res2dc(k)-logGammaJ(1./theta)-dlog(theta)/theta  &
-                + dlog(integrale3(k))
+  !*************************************************************************
+  !     developpement de taylor d ordre 3
+  !*************************************************************************
+  !                   write(*,*)'************** TAYLOR *************'
+              if (biv_surv.eq.1) then !Utiliser le logarithme de l'intégrale analytique
+                  res = res + res2(k) + res2dc(k) &
+                      - logGammaJ(1.d0/theta) &
+                      - dlog(theta)/theta &
+                      + logintegrale3(k)
+              else !Conserver le comportement original Gauss-Laguerre
+                  res= res + res2(k)+res2dc(k)-logGammaJ(1./theta)-dlog(theta)/theta  &
+                  + dlog(integrale3(k))
+              endif
             endif
             if ((res.ne.res).or.(abs(res).ge. 1.d30)) then
                 funcpajweib=-1.d9

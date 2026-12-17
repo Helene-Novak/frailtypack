@@ -16,12 +16,47 @@
 #' model, this function computes both the Mean Prognosis Observed Loss (MPOL)
 #' and the Cross-Validated Prognosis Observed Loss (CVPOL), two estimators of
 #' EPOCE. The latter corrects the MPOL estimate for over-optimism by
-#' approximated cross-validation. On external, this function only computes
-#' MPOL.
+#' approximated cross-validation. On an external dataset, only MPOL is
+#' computed.
+#' For joint frailty models, MPOL and CVPOL may be negative because
+#' observed terminal event times contribute probability densities, which may exceed one.
 #' 
+#' 
+#' @details
+#' \bold{For bivariate joint survival models (biv_surv = TRUE)}
+#'
+#' EPOCE evaluates the terminal event distribution conditional on survival and
+#' the observed non-terminal event history at each prediction time.
+#' Each subject can experience at most one non-terminal event and exposure
+#' to its hazard stops after this event.
+#' The frailty exponent alpha is fixed at 1.
+#' Integration over the shared frailty is performed analytically for gamma
+#' frailty and using Gauss-Hermite quadrature for log-normal frailty.
+#'
+#' The original estimation data are required for internal validation.
+#' External validation requires complete event and censoring histories.
+#' Continuous follow-up from time zero is required.
+#' Non-terminal covariates must remain constant during exposure to
+#' the non-terminal event hazard.
+#' Terminal covariates must remain constant throughout terminal
+#' follow-up.
+#' Time-dependent regression coefficients are not supported.
+#' Stratification, left truncation, interval censoring and weighted
+#' nested case-control data are not supported for bivariate EPOCE.
+#' Use calendar times (recurrentAG = TRUE) for multiple intervals before
+#' the first non-terminal event.
+#' Spline and piecewise baseline hazards are not extrapolated beyond
+#' the fitted knot range or intervals.
+#' Internal validation is not supported when a non-terminal event occurs
+#' exactly at the last piecewise cutpoint.
+#' At each prediction time, subjects with terminal follow-up greater than
+#' or equal to that time are included. Non-terminal events occurring
+#' at or before the prediction time contribute to the observed history.
+#'
 #' 
 #' @usage epoce(fit, pred.times, newdata = NULL, newdata.Longi = NULL)
 #' @param fit A jointPenal, longiPenal, trivPenal or trivPenalNL object.
+#' Bivariate joint survival models fitted with biv_surv = TRUE are supported.
 #' @param pred.times Time or vector of times to compute epoce.
 #' @param newdata Optional. In case of joint models obtained with
 #' \code{frailtyPenal}, \code{trivPenal} or \code{trivPenalNL}. For models
@@ -32,6 +67,10 @@
 #' MPOL is computed on this new dataset (external validation). The new dataset
 #' and the dataset used in the estimation must have the same covariates with
 #' the same coding without missing data.
+#' For bivariate joint survival models, the dataset must contain
+#' at most one non-terminal event per subject and complete terminal
+#' follow-up, including observations after the first non-terminal
+#' event when applicable.
 #' @param newdata.Longi Optional. In case of joint models obtained with
 #' \code{longiPenal}, \code{trivPenal} or \code{trivPenalNL}. For models
 #' inheriting from \code{longiPenal}, if the \code{newdata.Longi} is given,
@@ -45,10 +84,37 @@
 #' \item{new.data}{a boolean which is FALSE if computation is done on the same
 #' data as for estimation, and TRUE otherwise} \item{pred.times}{time or vector
 #' of times used in the function} \item{mpol}{values of MPOL for each
-#' pred.times} \item{cvpol}{values of CVPOL for each pred.times}
-#' \item{IndivContrib}{all the contributions to the log-likelihood for each
-#' pred.times} \item{AtRisk}{number of subject still at risk for each
-#' pred.times}
+#' pred.times} \item{cvpol}{values of CVPOL for each pred.times (internal validation only)}
+#' \item{IndivContrib}{Matrix of individual contributions to the
+#' conditional prognostic observed log-likelihood, with subjects
+#' in rows and prediction times in columns.}
+#' \item{AtRisk}{Number of subjects still at risk for the terminal
+#' event at each prediction time.}
+#' \item{biv_surv}{Logical indicator specifying whether the fitted
+#' model is a bivariate joint survival model.}
+#' \item{prediction.method}{Frailty integration method for joint
+#' frailty models: "Analytic Gamma", "Gauss_Laguerre" or
+#' "Gauss-Hermite".}
+#' \item{group}{Subject identifiers in the order of the rows
+#' of \code{IndivContrib}, for joint frailty models.}
+#' \item{at.risk}{Logical matrix indicating whether each subject
+#' belongs to the terminal risk set at each prediction time,
+#' for joint frailty models.}
+#' \item{terminal.time}{Observed terminal event or censoring
+#' times, for joint frailty models.}
+#' \item{terminal.event}{Terminal event indicators, for joint
+#' frailty models.}
+#' \item{nonterminal.time}{Time of the first observed non-terminal
+#' event, or end of terminal follow-up when no non-terminal
+#' event is observed.
+#' For bivariate joint survival models, this corresponds to
+#' the end of exposure to the non-terminal event hazard.}
+#' \item{nonterminal.event}{Indicator of the occurrence of at
+#' least one non-terminal event, for joint frailty models.}
+#' \item{comparable.biv}{Logical indicator specifying whether
+#' the observed event histories satisfy the structural requirements
+#' for comparison with a bivariate joint survival model using
+#' \code{Diffepoce}.}
 #' @references D. Commenges, B. Liquet, C. Proust-Lima (2012). Choice of
 #' prognostic estimators in joint models by estimating differences of expected
 #' conditional Kullback-Leibler risks. \emph{Biometrics}, \bold{68(2)},
@@ -87,6 +153,48 @@
 #' print(epoce)
 #' plot(epoce,type = "mpol")
 #' 
+#' #################################################
+#' #### EPOCE on a bivariate joint survival model ####
+#' #################################################
+#'
+#' data(readmission)
+#'
+#' # Keep complete terminal follow-up and only the first non-terminal event
+#' readmission_biv <- readmission[order(readmission$id,
+#'                                     readmission$t.start,
+#'                                     readmission$t.stop),]
+#'
+#' readmission_biv$event <- as.integer(readmission_biv$event==1 &
+#'   ave(as.integer(readmission_biv$event==1),
+#'       readmission_biv$id,FUN=cumsum)==1)
+#'
+#' # Bivariate joint survival model
+#' modBiv <- frailtyPenal(
+#'   Surv(t.start,t.stop,event)~cluster(id)+sex+dukes+terminal(death),
+#'   formula.terminalEvent=~sex+dukes,
+#'   data=readmission_biv,
+#'   biv_surv=TRUE,Alpha="None",recurrentAG=TRUE,
+#'   RandDist="Gamma",n.knots=10,kappa=c(100,100))
+#'
+#' # Internal validation: MPOL and CVPOL
+#' temps <- c(0,150,450)
+#'
+#' epoce_biv <- epoce(modBiv,temps)
+#'
+#' print(epoce_biv)
+#' plot(epoce_biv,type="cvpol")
+#'
+#' # Illustration of the external MPOL calculation
+#' # using complete subject histories.
+#' # This subset is not an independent validation cohort.
+#'
+#' s <- subset(readmission_biv, is.element(id, head(unique(id), 50)))
+#'
+#' epoce_biv_ext <- epoce(modBiv,temps,newdata=s)
+#'
+#' print(epoce_biv_ext)
+#' plot(epoce_biv_ext,type="mpol")
+#'
 #' #################################################
 #' #### EPOCE on a joint  model for a biomarker ####
 #' #########   and a terminal event  ###############
@@ -188,12 +296,30 @@ epoce <- function(fit, pred.times, newdata = NULL, newdata.Longi = NULL){
         if (missing(fit)) stop("The argument fit must be specified")
         if (!inherits(fit, "jointPenal") & !inherits(fit, "longiPenal") & !inherits(fit, "trivPenal") & !inherits(fit, "trivPenalNL")) stop("The argument fit must be a class 'jointPenal', 'longiPenal' or 'trivPenal'")
         if (missing(pred.times)) stop("The argument pred.times must be specified")
-        if (!inherits(pred.times, "numeric")) stop("pred.times must contain numerical values")
-
+        if (!is.numeric(pred.times) || !length(pred.times) ||any(!is.finite(pred.times)) || any(pred.times<0))
+          stop("Prediction times must be finite and non-negative")
+  
         if(!missing(newdata) & (!inherits(newdata, "data.frame"))) stop("The argument newdata must be a 'data.frame'")
         if(!missing(newdata.Longi) & (!inherits(newdata.Longi, "data.frame"))) stop("The argument newdata must be a 'data.frame'")
 
-  if(inherits(fit, "jointPenal") & !missing(newdata.Longi))warning("The argument newdata.Longi is not required and thus ignored")
+        # !> ajout biv_surv 12/2026 Hélène
+        is_biv <- inherits(fit, "jointPenal") && isTRUE(fit$biv_surv)
+        if (is_biv) {
+          if (!isTRUE(fit$joint.clust == 1L))
+            stop("Only standard bivariate joint survival models are supported")
+          if (fit$n.strat != 1L)
+            stop("Stratified bivariate EPOCE is not implemented")
+          if (any(fit$nvartimedep > 0L))
+            stop("Time-dependent regression coefficients are not yet implemented for bivariate EPOCE")
+          if (isTRUE(as.logical(fit$intcens)))
+            stop("Interval censoring is not supported")
+          if (isTRUE(fit[["ncc"]]))
+            stop("Weighted/NCC bivariate EPOCE is not supported")
+          if (!isTRUE(fit$indic_alpha == 0L))
+            stop("Bivariate EPOCE requires alpha fixed at 1")
+        }
+  
+        if(inherits(fit, "jointPenal") & !missing(newdata.Longi))warning("The argument newdata.Longi is not required and thus ignored")
         if(inherits(fit, "longiPenal") & !missing(newdata.Longi) & missing(newdata))warning("For an object of class 'longiPenal' both datasets should be given")
         if(inherits(fit, "trivPenal") & !missing(newdata.Longi) & missing(newdata))warning("For an object of class 'trivPenal' both datasets should be given")
         if(inherits(fit, "trivPenalNL") & missing(newdata.Longi) & !missing(newdata))warning("For an object of class 'trivPenalNL' both datasets should be given")
@@ -212,7 +338,7 @@ epoce <- function(fit, pred.times, newdata = NULL, newdata.Longi = NULL){
                 zi <- fit$zi
         }else{
                 nz <- 0
-                zi <- 0
+                zi <- if (inherits(fit,"jointPenal")) rep(0,6L) else 0 #!> ajout biv_surv 12/2026 Hélène
         }
 
         if (typeof == 1){
@@ -231,7 +357,7 @@ epoce <- function(fit, pred.times, newdata = NULL, newdata.Longi = NULL){
         m <- fit$call
         m0 <- match.call()
 
-        if (!missing(newdata)){
+        if (!is_biv && !missing(newdata)){
                 if (length(colnames(eval(m$data)))!=length(colnames(eval(m0$newdata)))) stop("Your new dataset must have the same number of columns than the dataset used in the 'fit'")
                 if (any(colnames(eval(m$data))!=colnames(eval(m0$newdata)))) stop("Your new dataset must have the very same variables than the dataset used in the 'fit'")
         }
@@ -241,16 +367,191 @@ epoce <- function(fit, pred.times, newdata = NULL, newdata.Longi = NULL){
           if (any(colnames(eval(m$data.Longi))!=colnames(eval(m0$newdata.Longi)))) stop("Your new dataset for longitudinal data must have the very same variables than the dataset used in the 'fit'")
         }
 
-        if (is.null(m$recurrentAG)) recurrentAG <- FALSE
-        else recurrentAG <- TRUE
-
-  if(inherits(fit, "jointPenal") | inherits(fit, "trivPenal") | inherits(fit, "trivPenalNL")){
+        #!> ajout correction recurrentAG
+        if (!is.null(fit[["AG"]])) {
+          recurrentAG <- isTRUE(fit[["AG"]])
+        } else {
+          recurrentAG <- if (is.null(m$recurrentAG)) FALSE else
+            isTRUE(eval(m$recurrentAG, envir=parent.frame()))
+        }
+        
+        # !> ajout biv_surv 12/2026 Hélène
+        if (is_biv) {
+          # Recuperation des donnees completes, avant suppression des lignes post-evenement
+          dat <- if (!is.null(newdata)) newdata else eval(fit$call$data, envir=parent.frame())
+          if (!is.data.frame(dat) || !nrow(dat))
+            stop("Bivariate EPOCE requires a non-empty data frame")
+          
+          ag <- recurrentAG
+          
+          # Processus non terminal
+          Terms <- terms(fit$formula,specials=c("cluster","terminal","strata","timedep"),data=dat)
+          
+          dataset <- model.frame(Terms, data=dat, xlev=fit[["Xlevels"]], na.action=na.fail)
+          Y <- model.response(dataset)
+          
+          tempc <- untangle.specials(Terms,"cluster",1:10) #extracts indices 
+          tempterm <- untangle.specials(Terms,"terminal",1:10)
+          id <- as.character(dataset[[tempc$vars]])
+          
+          death <- dataset[[tempterm$vars]]
+          death <- if (is.factor(death)) as.numeric(as.character(death)) else as.numeric(death)
+          
+          tempstrat <- untangle.specials(Terms,"strata",1:10)
+          newTerms <- Terms[-c(tempc$terms,tempterm$terms,tempstrat$terms)]
+          
+          X <- model.matrix(newTerms,dataset,contrasts.arg=fit[["contrasts"]])
+          X <- X[,colnames(X)!="(Intercept)",drop=FALSE]
+          
+          # Processus terminal
+          datasetdc <- model.frame(fit$formula.terminalEvent,data=dat,
+                                   xlev=fit[["Xlevels2"]],na.action=na.fail)
+          X2 <- model.matrix(fit$formula.terminalEvent,datasetdc,
+                             contrasts.arg=fit[["contrasts2"]])
+          X2 <- X2[,colnames(X2)!="(Intercept)",drop=FALSE]
+          
+          nva1 <- ncol(X)
+          nva2 <- ncol(X2)
+          if (nva1 != fit$nvarRec || nva2 != fit$nvarEnd ||
+              nrow(X) != nrow(dataset) || nrow(X2) != nrow(dataset) ||
+              !identical(rownames(dataset), rownames(datasetdc)) ||
+              any(!is.finite(X)) ||any(!is.finite(X2))) {
+            stop("Different or invalid covariates in model and validation data")
+          }
+          
+          # Temps et indicateurs
+          if (attr(Y,"type")=="right") {
+            start <- rep(0,nrow(Y))
+            stop_time <- Y[,1]
+            event <- Y[,2]
+          } else if (attr(Y,"type")=="counting") {
+            start <- Y[,1]
+            stop_time <- Y[,2]
+            event <- Y[,3]
+          } else stop("Unsupported survival response for bivariate EPOCE")
+          
+          if (anyNA(id) || any(!is.finite(c(start,stop_time,event,death))) ||
+              any(start<0) || any(stop_time<=start) ||
+              any(!event %in% 0:1) || any(!death %in% 0:1))
+            stop("Invalid bivariate validation data")
+          
+          # Un identifiant numerique consecutif par patient
+          ids <- sort(unique(id))
+          rows <- split(seq_along(id),factor(id,levels=ids))
+          nsujet <- length(rows)
+          
+          tt0 <- tt0dc <- numeric(nsujet)
+          tt1 <- tt1dc <- numeric(nsujet)
+          c <- cdc <- integer(nsujet)
+          indices <- integer(nsujet)
+          
+          for (i in seq_len(nsujet)) {
+            idx <- rows[[i]]
+            
+            # Temps calendaire ou gap-time
+            if (ag) {
+              idx_sorted <- idx[order(start[idx],stop_time[idx])]
+              if (missing(newdata) && !identical(idx,idx_sorted))
+                stop("Original data must be ordered chronologically within each subject")
+              idx <- idx_sorted
+              
+              if (abs(start[idx[1]])>1e-10 ||
+                  any(abs(start[idx][-1]-head(stop_time[idx],-1))>1e-10))
+                stop("Continuous follow-up from time zero is required")
+              times <- stop_time[idx]
+            } else {
+              # Les lignes gap-time doivent etre dans l'ordre chronologique
+              if (any(start[idx]!=0))
+                stop("Left truncation is not supported in gap-time bivariate EPOCE")
+              times <- cumsum(stop_time[idx])
+            }
+            
+            if (sum(event[idx])>1L)
+              stop("At most one non-terminal event per subject is allowed")
+            if (!ag && (if (sum(event[idx])==1L)
+                  which(event[idx]==1L) else length(idx)) != 1L)
+              stop("Use recurrentAG=TRUE for multiple intervals before the first non-terminal event")
+            if (sum(death[idx])>1L || any(head(death[idx],-1)!=0))
+              stop("Invalid terminal event history")
+            
+            idx_N <- idx
+            if (any(event[idx] == 1L)) {
+              first.event <- which(event[idx] == 1L)[1L]
+              idx_N <- idx[seq_len(first.event)]
+            }
+            # Vérification des covariables non terminales uniquement jusqu'au premier événement non terminal
+            if (nva1 > 0L && any(X[idx_N, , drop = FALSE] !=
+                                 X[rep(idx_N[1L], length(idx_N)), , drop = FALSE]))
+              stop("Time-dependent non-terminal covariates are not yet implemented for bivariate EPOCE")
+            # Les covariables terminales doivent toujours être constantes pendant l'ensemble du suivi terminal
+            if (nva2>0L && any(X2[idx,,drop=FALSE] !=
+                               X2[rep(idx[1],length(idx)),,drop=FALSE]))
+              stop("Time-dependent terminal covariates are not yet implemented for bivariate EPOCE")
+            
+            indices[i] <- idx[1]
+            tt1dc[i] <- tail(times,1)
+            cdc[i] <- death[tail(idx,1)]
+            c[i] <- sum(event[idx])
+            
+            # Exposition non terminale arretee au premier evenement
+            tt1[i] <- if (c[i]==1L) times[which(event[idx]==1L)] else tt1dc[i]
+          }
+          
+          X <- X[indices,,drop=FALSE]
+          Xdc <- X2[indices,,drop=FALSE]
+          cluster <- seq_len(nsujet)
+          nobs <- nsujet
+          
+          if (missing(newdata)) {
+            if (nsujet<2L) stop("At least two subjects are required for CVPOL")
+            if (nsujet != fit$groups ||
+                sum(c) != fit$n.events ||
+                sum(cdc) != fit$n.deaths)
+              stop("Internal validation requires the original estimation data")
+          }
+          
+          # Verification des bornes du risque de base
+          if (typeof==0L) {
+            # Splines
+            if (length(zi)!=nz+6L || any(!is.finite(zi)) ||
+                any(diff(zi)<0) || min(zi)!=0 || max(c(tt1,tt1dc))>max(zi))
+              stop("Bivariate EPOCE requires follow-up within the fitted spline knot range, starting at zero")
+          } else if (typeof==1L) {
+            # Piecewise
+            if (length(ttt)!=nbintervR+1L || length(tttdc)!=nbintervDC+1L ||
+                any(!is.finite(c(ttt,tttdc))) || any(diff(ttt)<0) ||
+                any(diff(tttdc)<0) || ttt[1]!=0 || tttdc[1]!=0 ||
+                max(tt1)>max(ttt) || max(tt1dc)>max(tttdc))
+              stop("Bivariate EPOCE requires follow-up within the fitted piecewise intervals, starting at zero")
+            # Convention du dernier intervalle dans la vraisemblanced'estimation Piecewise
+            if (missing(newdata) && any(c==1L & tt1==max(ttt)))
+              stop("Internal bivariate EPOCE is not supported for a non-terminal event at the last piecewise cutpoint")
+          } else if (typeof!=2L) {
+            stop("Unsupported baseline hazard for bivariate EPOCE")
+          }
+          
+          if (any(vapply(pred.times,function(t) sum(tt1dc>=t),numeric(1))==0L))
+            stop("No subjects at risk at one or more prediction times")
+          # !> fin ajout
+          
+        } else if(inherits(fit, "jointPenal") | inherits(fit, "trivPenal") | inherits(fit, "trivPenalNL")){
         #m$formula.terminalEvent <- m$n.knots <- m$recurrentAG <- m$cross.validation <- m$kappa <- m$maxit <- m$hazard <- m$nb.int1 <-m$nb.int2 <- m$RandDist <- m$betaorder <- m$betaknots <- m$init.B <- m$LIMparam <- m$LIMlogl <- m$LIMderiv <- m$print.times <- m$init.Theta <- m$init.Alpha <- m$Alpha <- m$... <- NULL
         m$formula.LongitudinalData <- m$formula.terminalEvent <- m$recurrentAG <- m$data.Longi <- m$n.knots <- m$random <- m$link  <- m$id <- m$kappa <- m$maxit <- m$hazard <- m$nb.int  <- m$betaorder <- m$betaknots <- m$init.B <- m$LIMparam <- m$LIMlogl <- m$LIMderiv <- m$left.censoring <- m$print.times <- m$init.Random <- m$init.Eta <- m$init.Alpha <- m$method.GH <- m$intercept <- m$n.nodes <- m$biomarker <- m$formula.KG <- m$formula.KD <- m$dose <- m$time.biomarker <- m$BoxCox  <-  m$init.Biomarker <- m$... <- m$RandDist <- NULL
-
+        
+        # !> ajout biv_surv 12/2026 Hélène
+        if (inherits(fit,"jointPenal"))
+          m$biv_surv <- m$Alpha <- m$init.Theta <- m$init.Alpha <- m$init.hazard.weib <- m$nb.gh <- m$nb.gl <- m$initialize <- NULL
+        
         m[[1]] <- as.name("model.frame")
-        if (!missing(newdata)) m[[3]] <- as.name(m0$newdata) # nouveau dataset
-
+        
+        # !> ajout biv_surv 12/2026 Hélène
+        if (!missing(newdata)) {
+          if (inherits(fit,"jointPenal"))
+            m$data <- newdata
+          else
+            m[[3]] <- as.name(m0$newdata) # nouveau dataset
+        }
+        
         dataset <- eval(m, sys.parent())
 
         typeofY <- attr(model.extract(dataset, "response"),"type")
@@ -280,6 +581,8 @@ epoce <- function(fit, pred.times, newdata = NULL, newdata.Longi = NULL){
 
         tempc <- untangle.specials(Terms, "cluster", 1:10)
         cluster <- strata(dataset[, tempc$vars], shortlabel = TRUE)
+        if (inherits(fit, "jointPenal")) cluster <- droplevels(cluster) #!> ajout 12/2026 Hélène
+        
 #       numbers <- table(cluster)[order(unique(cluster))]
 #       newCluster <- rep(1:nsujet,numbers)
         dropx <- c(dropx,tempc$terms)
@@ -305,7 +608,7 @@ epoce <- function(fit, pred.times, newdata = NULL, newdata.Longi = NULL){
         }
 
         if (!recurrentAG){
-                tt0dc <- aggregate(tt1,by=list(cluster),FUN=sum)[,2]#rep(0,nsujet)
+                tt0dc <- rep(0,nsujet) # correction !>
                 tt1dc <- aggregate(tt1,by=list(cluster),FUN=sum)[,2]
         }else{
                 tt0dc <- rep(0,nsujet)
@@ -317,12 +620,20 @@ epoce <- function(fit, pred.times, newdata = NULL, newdata.Longi = NULL){
         m2 <- fit$call
 
         m2$formula.LongitudinalData <- m2$n.knots <- m2$recurrentAG <- m2$cross.validation <- m2$kappa <- m2$maxit <- m2$hazard <- m2$nb.int1 <-m2$nb.int2 <- m2$RandDist <- m2$betaorder <- m2$betaknots <- m2$init.B <- m2$LIMparam <- m2$LIMlogl <- m2$LIMderiv <- m2$print.times <- m2$init.Theta <- m2$init.Alpha <- m2$Alpha <- m2$method.GH <- m2$intercept <- m2$init.Eta <- m2$data.Longi <- m2$init.Random <- m2$left.censoring <- m2$random <- m2$link <- m2$id <- m2$n.nodes <- m2$biomarker <- m2$formula.KG <- m2$formula.KD <- m2$dose <- m2$time.biomarker <- m2$BoxCox  <-  m2$init.Biomarker <- m2$... <- NULL
-
+        
+        if (inherits(fit,"jointPenal"))  # !> ajout biv_surv 12/2026 Hélène
+          m2$biv_surv <- m2$Alpha <- m2$init.Theta <- m2$init.hazard.weib <- m2$nb.gh <- m2$nb.gl <- m2$initialize <- m2$nb.int <- NULL
+        
         m2$formula[[3]] <- m2$formula.terminalEvent[[2]]
         m2$formula.terminalEvent <- NULL
         m2[[1]] <- as.name("model.frame")
-
-        if (!missing(newdata)) m2[[3]] <- as.name(m0$newdata) # nouveau dataset
+        
+        if (!missing(newdata)) { # !> ajout biv_surv 12/2026 Hélène
+          if (inherits(fit,"jointPenal"))
+            m2$data <- newdata
+          else
+            m2[[3]] <- as.name(m0$newdata) # nouveau dataset
+        }
 
         datasetdc <- eval(m2, sys.parent())
 
@@ -347,6 +658,59 @@ epoce <- function(fit, pred.times, newdata = NULL, newdata.Longi = NULL){
         }
 
         if (!missing(newdata) & length(fit$coef[1:(fit$nvarEnd+fit$nvarRec)])!=(ncol(X)+ncol(X2))) stop("Different covariates in model and newdata. Verify your dataset, be careful to the factor variables.")
+  
+  #!> ajout info pour comparaison avec un modèle bivariate 12/2026 Hélène - Construction des historiques individuels du JFM classique
+  if (inherits(fit, "jointPenal") && !is_biv) {
+    id <- as.character(dataset[[tempc$vars]]) # Identifiants originaux des patients
+    group.num <- as.integer(cluster) # Utiliser exactement l'ordre numérique des patients transmis au Fortran
+    rows <- split(seq_along(group.num),factor(group.num, levels = seq_len(nsujet)))
+    ids <- vapply(rows,function(idx) {if (length(idx) == 0L) return(NA_character_)
+                                      id[idx[1L]]
+                                      },
+                       character(1),
+                       USE.NAMES = FALSE
+    )
+    
+    comparable.biv <- all(lengths(rows) > 0L) && !anyNA(ids) && !anyDuplicated(ids) # Vérifier la compatibilité des historiques
+    nonterminal.time <- rep(NA_real_, nsujet)
+    nonterminal.event <- integer(nsujet)
+    
+    for (i in seq_len(nsujet)) {
+      idx <- rows[[i]]
+      if (length(idx) == 0L) {
+        comparable.biv <- FALSE
+        next
+      }
+      
+     
+      if (recurrentAG) { # Reconstruction du temps calendaire
+        times <- tt1[idx]
+        # Suivi continu depuis zéro
+        if (abs(tt0[idx[1L]]) > 1e-10 || any(abs(tt0[idx][-1L] - head(times, -1L)) > 1e-10)) {
+          comparable.biv <- FALSE
+        }
+      } else {
+        times <- cumsum(tt1[idx])
+        if (any(tt0[idx] != 0)) comparable.biv <- FALSE
+      }
+      events <- which(c[idx] == 1L) # Nombre d'événements récurrents observés
+      if (length(events) > 1L) comparable.biv <- FALSE # Comparaison bivariée possible uniquement si au maximum un événement non terminal
+      nonterminal.event[i] <- as.integer(length(events) > 0L) # Premier événement non terminal
+      
+      nonterminal.time[i] <- if (length(events) > 0L) {
+        times[events[1L]]
+      } else {
+        tt1dc[i]
+      }
+      
+      # Vérifier la cohérence du suivi terminal
+      if (sum(terminal[idx]) > 1L || any(head(terminal[idx], -1L) != 0L) ||
+          !isTRUE(all.equal(tail(times, 1L), tt1dc[i])) || terminal[tail(idx, 1L)] != cdc[i]) {
+        comparable.biv <- FALSE
+      }
+    }
+  } #!> fin ajout
+        
   }
     if(inherits(fit, "trivPenal") | inherits(fit, "longiPenal")){
 
@@ -1186,6 +1550,31 @@ epoce <- function(fit, pred.times, newdata = NULL, newdata.Longi = NULL){
         cat("\n")
         cat("Calculating ... \n")
   if(inherits(fit, 'jointPenal')){
+    # !> ajout 12/2026 Hélène
+    # Verification des dimensions avant transmission au Fortran
+    if (length(cluster) != nobs ||
+        length(c) != nobs ||
+        length(tt0) != nobs ||
+        length(tt1) != nobs ||
+        length(X) != nobs * nva1 ||
+        length(Xdc) != nsujet * nva2 ||
+        length(cdc) != nsujet ||
+        length(tt0dc) != nsujet ||
+        length(tt1dc) != nsujet ||
+        nva1 != fit$nvarRec ||
+        nva2 != fit$nvarEnd ||
+        anyNA(cluster) ||
+        !setequal(as.integer(cluster), seq_len(nsujet))) {
+      stop("Inconsistent dimensions in joint frailty EPOCE data")
+    }
+    indic.alpha <- if (is.null(fit$indic_alpha)) 1L else as.integer(fit$indic_alpha)
+    cvpol0 <- as.integer(missing(newdata))
+    if (cvpol0==0L) {
+      vopt <- matrix(0,np,np) # Pas besoin du Hessien inverse en validation externe
+    } else if (!is.matrix(vopt) || !all(dim(vopt)==c(np,np)) || any(!is.finite(vopt))) {
+      stop("Invalid inverse Hessian for CVPOL")
+    }
+    
         if(fit$logNormal==0){
         ans <- .Fortran(C_cvpl,
                         as.integer(nobs),
@@ -1216,7 +1605,10 @@ epoce <- function(fit, pred.times, newdata = NULL, newdata.Longi = NULL){
                         rl_cond=as.double(rep(0,nt)),
                         epoir=as.double(rep(0,nt)),
                         contribt=as.double(rep(0,nt*nsujet)),
-                        atrisk=as.double(rep(0,nt))
+                        atrisk=as.double(rep(0,nt)),
+                        as.integer(is_biv), # !> ajout biv_surv 12/2026 Hélène
+                        as.integer(indic.alpha),
+                        as.integer(cvpol0)
 		       )
 }else{
 #  cat('logn...')
@@ -1249,7 +1641,10 @@ epoce <- function(fit, pred.times, newdata = NULL, newdata.Longi = NULL){
                   rl_cond=as.double(rep(0,nt)),
                   epoir=as.double(rep(0,nt)),
                   contribt=as.double(rep(0,nt*nsujet)),
-                  atrisk=as.double(rep(0,nt))
+                  atrisk=as.double(rep(0,nt)),
+                  as.integer(is_biv), # !> ajout biv_surv 12/2026 Hélène
+                  as.integer(indic.alpha),
+                  as.integer(cvpol0)
 	         )
 				  
   }}else if(inherits(fit, "longiPenal")){
@@ -1428,11 +1823,48 @@ epoce <- function(fit, pred.times, newdata = NULL, newdata.Longi = NULL){
         out$new.data <- !is.null(newdata)
         out$pred.times <- pred.times
         out$mpol <- ans$rl_cond
-        if(!missing(newdata) && any(out$mpol<0))stop("The program stopped abnormally. This may be related to the new datasets with insufficient information")
+        # if(!missing(newdata) && any(out$mpol<0))stop("The program stopped abnormally. This may be related to the new datasets with insufficient information")
         if (missing(newdata)) out$cvpol <- ans$epoir
         out$IndivContrib <- matrix(ans$contribt,nrow=nsujet,ncol=nt)
         out$AtRisk <- ans$atrisk
+        
+        out$biv_surv <- is_biv #!> ajout biv_surv 12/2026 Hélène
+        if (inherits(fit, "jointPenal")) {
+          out$group <- ids
+          out$at.risk <- outer(tt1dc, pred.times, ">=")
+          out$terminal.time <- tt1dc
+          out$terminal.event <- cdc
+          if (is_biv) { # Modèle bivarié
+            out$prediction.method <- if (fit$logNormal == 0L)  "Analytic Gamma" else "Gauss-Hermite"
+            out$nonterminal.time <- tt1
+            out$nonterminal.event <- c
+            out$comparable.biv <- TRUE
+            
+          } else { # Joint Frailty Model classique
+            out$prediction.method <- if (fit$logNormal == 0L)  "Gauss_Laguerre" else "Gauss-Hermite"
+            out$nonterminal.time <- nonterminal.time
+            out$nonterminal.event <- nonterminal.event
+            out$comparable.biv <- comparable.biv
+          }
+          rownames(out$IndivContrib) <- ids
+          colnames(out$IndivContrib) <- paste("time=", pred.times)
+          
+          if (!isTRUE(all.equal(as.numeric(out$AtRisk),as.numeric(colSums(out$at.risk)))))
+            stop("Inconsistent  EPOCE risk sets")
+        }
 
+        #!> ajout 12/2026 Hélène - verification !missing(newdata) et out$mpol : Verification des erreurs numeriques pour les modeles conjoints
+        if (inherits(fit,"jointPenal")) {
+          valeurs <- c(out$mpol,out[["cvpol"]],out$IndivContrib)
+          if (any(!is.finite(valeurs)) || any(valeurs %in% c(-1e9,-123e9)))
+            stop("The program stopped abnormally: numerical error in EPOCE computation")
+          if (any(!is.finite(out$AtRisk)) || any(out$AtRisk<=0))
+            stop("No subjects at risk at one or more prediction times")
+        } else { # Conservation du controle historique pour les autres modeles
+          if (!missing(newdata) && any(out$mpol<0))
+            stop("The program stopped abnormally. This may be related to the new datasets with insufficient information")
+        }
+        
         cat("Estimators of EPOCE computed for",length(pred.times),"times \n")
 
         class(out) <- c("epoce")

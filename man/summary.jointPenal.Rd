@@ -29,6 +29,13 @@ Confidence level is allowed (level argument).
 \description{
 This function returns hazard rations (HR) and its confidence intervals.
 }
+\details{
+For bivariate joint survival models, hazard ratios are
+reported separately for the non-terminal and terminal events.
+The association parameter alpha is fixed at 1, and the
+dependence between the two event processes is characterized
+by the variance of the shared frailty.
+}
 \examples{
 \dontrun{
 

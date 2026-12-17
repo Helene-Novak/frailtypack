@@ -7,7 +7,7 @@
     im3,im2,im1,im,mm3dc,mm2dc,mm1dc,mmdc,im3dc,im2dc,im1dc,imdc,date,datedc,zi,&
     c,cdc,nt0,nt1,nt1dc,nsujet,nva,nva1,nva2,ndate,ndatedc,nst, &
     effet,stra,ve,vedc,pe,ng,g,nig,indic_ALPHA,ALPHA,theta,nstRec,k0T, &
-    auxig,aux1,aux2,res1,res3,kkapa,resnonpen,wtsvec,nb_gl
+    auxig,aux1,aux2,res1,res3,kkapa,resnonpen,wtsvec,nb_gl,biv_surv !> ajout biv_surv 12/2026 Hélène
     use residusM
     !use comongroup,only:the1
     use comongroup,only:vet,vet2,the2
@@ -21,20 +21,20 @@
     double precision,dimension(2),intent(in)::k0
     double precision,intent(in)::thi,thj
     double precision,dimension(-2:npmax,nstRec)::the1T
-    integer::n,i,j,k,vj,ig,choix,jj
+    integer::n,i,j,k,vj,ig,choix,jj,l !> ajout l biv_surv 12/2026 Hélène
     integer,dimension(ngmax)::cpt
     double precision::pe2,sum,inv,som2,res,h1
     double precision,dimension(nstRec)::pe1T,som1T
     double precision,dimension(np)::bh
     double precision,dimension(ngmax)::res2,res1dc,res2dc &
-    ,res3dc,integrale1,integrale2,integrale3
+    ,res3dc,integrale1,integrale2,integrale3,logintegrale3 !> vraisemblance analytique pour biv_surv 12/2026 Hélène
 !AD: for death,change dimension 
     double precision,dimension(ndatemax,nstRec)::dut1T
     double precision,dimension(ndatemaxdc)::dut2
 !AD:end
     double precision,dimension(0:ndatemax,nstRec)::ut1T
     double precision,dimension(0:ndatemaxdc)::ut2
-    double precision::int,logGammaJ
+    double precision::int,logGammaJ,shape_gamma,rate_gamma !> shape_gamma = a_i; rate_gamma  = A_i vraisemblance analytique pour biv_surv 12/2026 Hélène
     
     kkapa=k0
     choix=0
@@ -102,7 +102,15 @@
                 j = k-1
                 if ((j.gt.1).and.(j.gt.vj))then
                     do jj=1,nstRec !en plus strates A.Lafourcade 07/2014
-                        som1T(jj) = som1T(jj)+the1T(j-4,jj)
+                        if (biv_surv.eq.1) then !> ajout biv_surv 12/2026 Hélène
+                            ! Somme de tous les coefficients des I-splines entierement integrees avant l'intervalle courant
+                            som1T(jj) = 0.d0
+                            do l=-2,j-4
+                                som1T(jj) = som1T(jj)+the1T(l,jj)
+                            enddo
+                        else ! Methode historique
+                            som1T(jj) = som1T(jj)+the1T(j-4,jj)
+                        endif
                     end do
                     vj  = j
                 endif
@@ -128,8 +136,15 @@
             if (((datedc(i)).ge.(zi(k-1))).and.(datedc(i).lt.zi(k)))then
                 j = k-1
                 if ((j.gt.1).and.(j.gt.vj))then
-                som2 = som2 + the2(j-4)
-                vj  = j
+                    if (biv_surv.eq.1) then !> ajout biv_surv 12/2026 Hélène
+                        som2 = 0.d0
+                        do l=-2,j-4
+                            som2 = som2+the2(l)
+                        enddo
+                    else ! Methode historique
+                        som2 = som2 + the2(j-4)
+                    endif
+                    vj  = j
                 endif
             endif
         end do
@@ -153,6 +168,25 @@
     ut2(ndatedc)=som2+the2(i-4)+the2(i-3)+the2(i-2)+the2(i-1)!am the1(i-4)
     dut2(ndatedc) = (4.d0*the2(i-1)/h1)
 
+    !> ajout biv_surv 12/2026 Hélène
+    ! A la derniere borne, toutes les I-splines valent 1. Le risque cumule est la somme de tous les coefficients.
+    if (biv_surv.eq.1) then
+
+        ! Risque cumule non terminal
+        do jj=1,nstRec
+            ut1T(ndate,jj) = 0.d0
+            do l=-2,n-3
+                ut1T(ndate,jj) = ut1T(ndate,jj)+the1T(l,jj)
+            enddo
+        enddo
+        
+        ! Risque cumule terminal
+        ut2(ndatedc) = 0.d0
+        do l=-2,n-3
+            ut2(ndatedc) = ut2(ndatedc)+the2(l)
+        enddo
+    endif
+
 !//// fin NEW AMADOU-vvv
 !AD:end
 !-------------------------------------------------------
@@ -172,6 +206,7 @@
         integrale1(k) = 0.d0
         integrale2(k) = 0.d0
         integrale3(k) = 0.d0
+        logintegrale3(k) = 0.d0 !> vraisemblance analytique pour biv_surv 12/2026 Hélène
         aux1(k)=0.d0
         aux2(k)=0.d0
     end do
@@ -265,14 +300,62 @@
         end if
     end do
 
-!**************INTEGRALES ****************************
+!> vraisemblance analytique pour biv_surv 12/2026 Hélène
+!************** INTEGRALE SUR LA FRAILTY ****************************
+
+if (biv_surv.eq.1) then
+
+    ! ==============================================================
+    ! MODELE BIVARIATE :alpha = 1, donc l'intégrale sur la frailty gamma est analytique.
+    
+    ! I_i = Gamma(a_i) / A_i**a_i   
+    ! avec a_i = N_i + delta_i^D + 1/theta    
+    !  &   A_i = R_i + Lambda_i + 1/theta
+    !
+    ! Dans frailtypack :
+    !   N_i       = nig(ig)
+    !   delta_i^D = cdc(ig)
+    !   R_i       = res1(ig) - res3(ig)
+    !   Lambda_i  = aux1(ig)
+    !
+    ! On calcule DIRECTEMENT log(I_i) afin d'éviter overflow / underflow lors du calcul de Gamma(a_i)/A_i**a_i.
+    ! ==============================================================
+
+    do ig=1,ng
+        shape_gamma = dble(nig(ig)) &
+                    + dble(cdc(ig)) &
+                    + 1.d0/theta
+
+        rate_gamma = (res1(ig)-res3(ig)) &
+                   + aux1(ig) &
+                   + 1.d0/theta
+                   
+        ! Sécurité numérique : le taux doit être strictement positif
+        if (rate_gamma.le.0.d0) then 
+          funcpajsplines = -1.d9 
+          goto 123 
+        endif 
+        
+        logintegrale3(ig) = logGammaJ(shape_gamma) - shape_gamma*dlog(rate_gamma)
+    end do
+else ! JFM original : quadrature de Gauss-Laguerre inchangée
     do ig=1,ng
         auxig=ig
-        choix = 3
+        choix=3
         call gaulagJ(int,choix,nb_gl)
-        integrale3(ig) = int !moins bon
+        integrale3(ig)=int
+
+        ! Sécurité numérique : le taux doit être strictement positif
+        if (integrale3(ig).le.0.d0) then 
+          funcpajsplines = -1.d9 
+          goto 123 
+        endif
+
+        logintegrale3(ig)=dlog(integrale3(ig)) ! On stocke ensuite directement la quantité utilisée dans la log-vraisemblance.
     end do
-!************* FIN INTEGRALES **************************
+endif
+!************* FIN INTEGRALE SUR LA FRAILTY ************************ !>
+
 
     res = 0.d0
     do k=1,ng
@@ -285,7 +368,7 @@
 !--      pour le deces:
                 + res2dc(k)  &
                 - logGammaJ(1./theta)-dlog(theta)/theta  &
-                + dlog(integrale3(k))
+                + logintegrale3(k) !> avant dlog(integrale3(k)), vraisemblance analytique pour biv_surv 12/2026 Hélène
             else
 !*************************************************************************
 !     developpement de taylor d ordre 3
@@ -294,7 +377,8 @@
                 res= res + wtsvec(k)*(res2(k) &
                 + res2dc(k)  &
                 - logGammaJ(1./theta)-dlog(theta)/theta  &
-                + dlog(integrale3(k))) ! IJ: weighted each individual likelihood contribution
+                + logintegrale3(k)) !> vraisemblance analytique pour biv_surv 12/2026 Hélène
+                ! IJ: weighted each individual likelihood contribution
             endif
             if ((res.ne.res).or.(abs(res).ge. 1.d30)) then
 !                 print*,"here",k,res2(k),res2dc(k),logGammaJ(1./theta),dlog(theta),dlog(integrale3(k))

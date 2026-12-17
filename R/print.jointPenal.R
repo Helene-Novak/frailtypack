@@ -13,12 +13,20 @@
 #' @param \dots other unused arguments
 #' @return
 #'
-#' Print, separately for each type of event (recurrent and terminal), the
+#' Print, separately for each type of event (recurrent or non terminal and terminal), the
 #' parameter estimates of the survival or hazard functions.
 #' @seealso \code{\link{frailtyPenal}}
 #' @keywords methods
 ##' @export
 "print.jointPenal" <- function(x, digits = max(options()$digits - 4, 6), ...) {
+  
+  #!> modification affichage biv_surv 12/2026 Hélène
+  is.biv_surv <- isTRUE(x$biv_surv) 
+  first.event <- if (is.biv_surv) {"Non-terminal"} else {"Recurrent"}
+  first.events <- if (is.biv_surv) {"non-terminal events"} else {"recurrent events"}
+  first.section <- if (is.biv_surv) {"Non-terminal event:"} else {"Recurrences:"}
+  #!> fin modif
+  
   oldpar <- par(no.readonly = TRUE)
   on.exit(par(oldpar))
 
@@ -28,7 +36,7 @@
       if (any(x$nvartimedep != 0)) par(mfrow = c(1, 2)) # sum(as.logical(x$nvartimedep)),max(x$nvartimedep)))
       if ((x$nvartimedep[1] != 0) & (x$istop == 1)) {
         for (i in 0:(x$nvartimedep[1] - 1)) {
-          matplot(x$BetaTpsMat[, 1], x$BetaTpsMat[, (2:4) + 4 * i], col = "blue", type = "l", lty = c(1, 2, 2), xlab = "t", ylab = "beta(t)", main = paste("Recurrent : ", x$Names.vardep[i + 1]), ylim = c(min(x$BetaTpsMat[, -1]), max(x$BetaTpsMat[, -1])))
+          matplot(x$BetaTpsMat[, 1], x$BetaTpsMat[, (2:4) + 4 * i], col = "blue", type = "l", lty = c(1, 2, 2), xlab = "t", ylab = "beta(t)", main = paste(first.event, ": ", x$Names.vardep[i + 1]), ylim = c(min(x$BetaTpsMat[, -1]), max(x$BetaTpsMat[, -1]))) #!>  modification affichage biv_surv 12/2026 Hélène
         }
       }
       if ((x$nvartimedep[2] != 0) & (x$istop == 1)) {
@@ -115,7 +123,14 @@
             cat("  Joint Log-Normal frailty model for a survival and a terminal event processes", "\n")
           }
         } else {
-          if ((x$logNormal == 0) & (x$joint.clust == 1)) {
+          # !>  modification affichage biv_surv 12/2026 Hélène
+          if (is.biv_surv & x$logNormal == 0) {
+            cat("  Bivariate joint survival model with shared gamma frailty", "\n")
+            cat("  for non-terminal and terminal events", "\n")
+          } else if (is.biv_surv & x$logNormal != 0) {
+            cat("  Bivariate joint survival model with shared Log-Normal frailty", "\n")
+            cat("  for non-terminal and terminal events", "\n")
+          } else if ((x$logNormal == 0) & (x$joint.clust == 1)) {
             cat("  Joint gamma frailty model for recurrent and a terminal event processes", "\n")
           } else if ((x$logNormal == 0) & (x$joint.clust == 2)) {
             cat("  General Joint gamma frailty model for recurrent and a terminal event processes", "\n")
@@ -129,7 +144,7 @@
           cat("  using a Parametrical approach for the hazard function", "\n")
         }
         if (any(x$nvartimedep != 0)) cat("  and some time-dependant covariates", "\n")
-        if (x$n.strat > 1) cat("  (Stratification structure used for recurrences) :", x$n.strat, "strata \n")
+        if (x$n.strat > 1) cat("  (Stratification structure used for ", first.events, ") :", x$n.strat, "strata \n") #!> modification affichage biv_surv 12/2026 Hélène
         if (x$ncc == TRUE) cat("  and considering weights for the nested case-control design \n")
         if (x$typeof == 0) {
           if (x$global_chisq.test == 1) {
@@ -158,13 +173,13 @@
 
         if (x$nvarnotdep[1] == 0) {
           if (x$joint.clust == 0) cat("Survival event:\n")
-          if ((x$joint.clust == 1) | (x$joint.clust == 2)) cat("Recurrences:\n")
+          if ((x$joint.clust == 1) | (x$joint.clust == 2)) cat(first.section, "\n") #!>  modification affichage biv_surv 12/2026 Hélène
           cat("------------- \n")
           cat("No constant coefficients, only time-varying effects of the covariates \n")
         } else {
           if (x$noVar1 == 0) {
             if (x$joint.clust == 0) cat("Survival event:\n")
-            if (x$joint.clust >= 1) cat("Recurrences:\n")
+            if (x$joint.clust >= 1) cat(first.section, "\n") #!>modification affichage biv_surv 12/2026 Hélène
             cat("------------- \n")
             prmatrix(tmp[1:x$nvarnotdep[1], , drop = FALSE])
             if (x$global_chisq.test == 1) {
@@ -201,7 +216,7 @@
       if (x$noVar1 == 1) {
         cat("\n")
         if (x$joint.clust == 0) cat("    Survival event: No covariates \n")
-        if (x$joint.clust >= 1) cat("    Recurrences: No covariates \n")
+        if (x$joint.clust >= 1) cat("    ", first.section, " No covariates \n", sep = "") #!>  modification affichage biv_surv 12/2026 Hélène
         cat("    ----------- \n")
       }
 
@@ -241,7 +256,7 @@
           cat("   theta (variance of Frailties, w):", frail, "(SE (HIH):", seHIH.frail, ")", "p =", ifelse(signif(1 - pnorm(frail / seHIH.frail), digits - 1) == 0, "< 1e-16", signif(1 - pnorm(frail / seHIH.frail), digits - 1)), "\n")
           cat("   alpha (w^alpha for terminal event):", x$alpha, "(SE (HIH):", sqrt(diag(x$varHIH))[2], ")", "p =", ifelse(signif(1 - pchisq((x$alpha / sqrt(diag(x$varHIH))[2])^2, 1), digits - 1) == 0, "< 1e-16", signif(1 - pchisq((x$alpha / sqrt(diag(x$varHIH))[2])^2, 1), digits - 1)), "\n")
         } else if (x$joint.clust == 2) {
-          cat("   theta (variance of u, association between recurrences and terminal event):", frail, "(SE (HIH):", seHIH.frail, ")", "p =", ifelse(signif(1 - pnorm(frail / seHIH.frail), digits - 1) == 0, "< 1e-16", signif(1 - pnorm(frail / seHIH.frail), digits - 1)), "\n")
+          cat("   theta (variance of u, association between ",first.event, " and terminal event):", frail, "(SE (HIH):", seHIH.frail, ")", "p =", ifelse(signif(1 - pnorm(frail / seHIH.frail), digits - 1) == 0, "< 1e-16", signif(1 - pnorm(frail / seHIH.frail), digits - 1)), "\n") #!>  modification affichage biv_surv 12/2026 Hélène
           cat("   eta (variance of v, intra-subject correlation):", x$eta, "(SE (HIH):", sqrt(((2 * (x$eta^0.5))^2) * diag(x$varHIH)[2]), ")", "p =", ifelse(signif(1 - pnorm(x$eta / sqrt(((2 * (x$eta^0.5))^2) * diag(x$varHIH)[2])), digits - 1) == 0, "< 1e-16", signif(1 - pnorm(x$eta / sqrt(((2 * (x$eta^0.5))^2) * diag(x$varHIH)[2])), digits - 1)), "\n")
         } else {
           cat("   theta (variance of Frailties, w):", frail, "(SE (HIH):", seHIH.frail, ")", "p =", ifelse(signif(1 - pnorm(frail / seHIH.frail), digits - 1) == 0, "< 1e-16", signif(1 - pnorm(frail / seHIH.frail), digits - 1)), "\n")
@@ -304,7 +319,7 @@
       if (x$joint.clust == 0) {
         cat("   n events=", x$n.events)
       } else {
-        cat("   n recurrent events=", x$n.events)
+        cat("   n ",first.events,"=", x$n.events)#!>modification affichage biv_surv 12/2026 Hélène
       }
       cat("\n")
       cat("   n terminal events=", x$n.deaths)
@@ -313,7 +328,9 @@
       cat("\n")
       cat("   number of iterations: ", x$n.iter, "\n")
       if (x$logNormal == 0) {
-        cat("   Number of nodes for the Gauss-Laguerre quadrature: ", x$nb.gl, "\n")
+        if (!is.biv_surv) { #!> uniquement si biv_surv=FALSE, modification affichage biv_surv 12/2026 Hélène
+          cat("   Number of nodes for the Gauss-Laguerre quadrature: ", x$nb.gl, "\n")
+        }
       } else {
         cat("   Number of nodes for the Gauss-Hermite quadrature: ", x$nb.gh, "\n")
       }
@@ -346,7 +363,14 @@
             cat("  Joint Log-Normal frailty model for a survival and a terminal event processes", "\n")
           }
         } else {
-          if ((x$logNormal == 0) & (x$joint.clust == 1)) {
+          # !>  modification affichage biv_surv 12/2026 Hélène
+          if (is.biv_surv & x$logNormal == 0) {
+            cat("  Bivariate joint survival model with shared gamma frailty", "\n")
+            cat("  for non-terminal and terminal events", "\n")
+          } else if (is.biv_surv & x$logNormal != 0) {
+            cat("  Bivariate joint survival model with shared Log-Normal frailty", "\n")
+            cat("  for non-terminal and terminal events", "\n")
+          } else if ((x$logNormal == 0) & (x$joint.clust == 1)) {
             cat("  Joint gamma frailty model for recurrent and a terminal event processes", "\n")
           } else if ((x$logNormal == 0) & (x$joint.clust == 2)) {
             cat("  General Joint gamma frailty model for recurrent and a terminal event processes", "\n")
@@ -363,7 +387,7 @@
         if (x$noVar1 == 1) {
           cat("\n")
           if (x$joint.clust == 0) cat("    Survival event: No covariates \n")
-          if (x$joint.clust >= 1) cat("    Recurrences: No covariates \n")
+          if (x$joint.clust >= 1) cat("    ", first.section, " No covariates \n", sep = "")#!> modification affichage biv_surv 12/2026 Hélène
           cat("    ----------- \n")
         }
 
@@ -389,13 +413,15 @@
         if (x$joint.clust == 0) {
           cat("   n events=", x$n.events)
         } else {
-          cat("   n recurrent events=", x$n.events)
+          cat("   n ",first.events,"=", x$n.events)#!> modification affichage biv_surv 12/2026 Hélène
         }
         cat("\n")
         cat("   n terminal events=", x$n.deaths)
         cat("\n")
         if (x$logNormal == 0) {
-          cat("   Number of nodes for the Gauss-Laguerre quadrature: ", x$nb.gl, "\n")
+          if (!is.biv_surv) { #!> uniquement si biv_surv=FALSE, modification affichage biv_surv 12/2026 Hélène
+            cat("   Number of nodes for the Gauss-Laguerre quadrature: ", x$nb.gl, "\n")
+          }
         } else {
           cat("   Number of nodes for the Gauss-Hermite quadrature: ", x$nb.gh, "\n")
         }
@@ -409,7 +435,7 @@
       if (x$family[2] != 3) {
         if ((x$nvartimedep[1] != 0) & (x$istop == 1)) {
           for (i in 0:(x$nvartimedep[1] - 1)) {
-            matplot(x$BetaTpsMat[, 1], x$BetaTpsMat[, (2:4) + 4 * i], col = "blue", type = "l", lty = c(1, 2, 2), xlab = "t", ylab = "beta(t)", main = paste("Recurrent : ", x$Names.vardep[i + 1]), ylim = c(min(x$BetaTpsMat[, -1]), max(x$BetaTpsMat[, -1])))
+            matplot(x$BetaTpsMat[, 1], x$BetaTpsMat[, (2:4) + 4 * i], col = "blue", type = "l", lty = c(1, 2, 2), xlab = "t", ylab = "beta(t)", main = paste(first.event, ": ", x$Names.vardep[i + 1]), ylim = c(min(x$BetaTpsMat[, -1]), max(x$BetaTpsMat[, -1]))) #!> modification affichage biv_surv 12/2026 Hélène
           }
         }
       } else {
@@ -420,7 +446,7 @@
             return(as.double((x[idx] - x[idx - 1]) %*% (y[idx] + y[idx - 1])) / 2)
           }
           for (i in 0:(x$nvartimedep[1] - 1)) {
-            matplot(x$BetaTpsMat[, 1], x$BetaTpsMat[, (2:4) + 4 * i], col = "blue", type = "l", lty = c(1, 2, 2), xlab = "t", ylab = "beta(t)", main = paste("Recurrent : ", x$Names.vardep[i + 1]), ylim = c(min(x$BetaTpsMat[, -1]), max(x$BetaTpsMat[, -1])))
+            matplot(x$BetaTpsMat[, 1], x$BetaTpsMat[, (2:4) + 4 * i], col = "blue", type = "l", lty = c(1, 2, 2), xlab = "t", ylab = "beta(t)", main = paste(first.event, ": ", x$Names.vardep[i + 1]), ylim = c(min(x$BetaTpsMat[, -1]), max(x$BetaTpsMat[, -1]))) #!> modification affichage biv_surv 12/2026 Hélène
             nblignes <- nrow(x$BetaTpsMat) - 1
             matcumul <- matrix(NA, nrow = nblignes, ncol = 3)
             abs <- x$BetaTpsMat[, 1]
@@ -438,7 +464,7 @@
               col = "blue", type = "l", lty = c(1, 2, 2),
               xlab = "t",
               ylab = "Cumulative effect",
-              main = paste("Recurrent : ", x$Names.vardep[i + 1])
+              main = paste(first.event, ": ", x$Names.vardep[i + 1]) #!> modification affichage biv_surv 12/2026 Hélène
             )
           }
         }
@@ -564,16 +590,21 @@
             cat("  a survival and a terminal event processes")
           }
         } else {
-          if ((x$logNormal == 0) & (x$joint.clust == 1)) {
-            # cat("  Joint gamma frailty model for recurrent and a terminal event processes","\n")
+          # !>  modification affichage biv_surv 12/2026 Hélène
+          if (is.biv_surv & x$logNormal == 0) {
+            cat("  Bivariate Joint Survival Model with Shared Gamma Frailty", "\n")
+            cat("  for non-terminal and terminal events", "\n")
+          } else if (is.biv_surv & x$logNormal != 0) {
+            cat("  Bivariate Joint Survival Model with Shared Log-Normal Frailty", "\n")
+            cat("  for non-terminal and terminal events", "\n")
+          } else if ((x$logNormal == 0) & (x$joint.clust == 1)) {
             cat("  Generalized Joint Survival Model with Shared Gamma Frailty", "\n")
-            cat("  for recurrent events and a terminal event")
+            cat("  for recurrent events and a terminal event", "\n")
           } else if ((x$logNormal == 0) & (x$joint.clust == 2)) {
             cat("  General Joint gamma frailty model for recurrent and a terminal event processes", "\n")
           } else {
-            # cat("  Joint Log-Normal frailty model for recurrent and a terminal event processes","\n")
             cat("  Generalized Joint Survival Model with Shared Log-Normal Frailty", "\n")
-            cat("  for recurrent events and a terminal event")
+            cat("  for recurrent events and a terminal event", "\n")
           }
         }
         if (x$typeof == 0) {
@@ -583,7 +614,7 @@
           cat("  using parametrical approaches", "\n")
         }
         if (any(x$nvartimedep != 0)) cat("  and some time-dependent covariates", "\n")
-        if (x$n.strat > 1) cat("  (Stratification structure used for recurrences) :", x$n.strat, "strata \n")
+        if (x$n.strat > 1) cat("  (Stratification structure used for ", first.events,") :", x$n.strat, "strata \n")#!> modification affichage biv_surv 12/2026 Hélène
         if (x$ncc == TRUE) cat("  and considering weights for the nested case-control design \n")
         if (x$typeof == 0) {
           if (x$global_chisq.test == 1) {
@@ -612,13 +643,13 @@
 
         if (x$nvarnotdep[1] == 0) {
           if (x$joint.clust == 0) cat("Survival event:\n")
-          if ((x$joint.clust == 1) | (x$joint.clust == 2)) cat("Recurrences:\n")
+          if ((x$joint.clust == 1) | (x$joint.clust == 2)) cat(first.section, "\n") #!> modification affichage biv_surv 12/2026 Hélène
           cat("------------- \n")
           cat("No constant coefficients, only time-varying effects of the covariates \n")
         } else {
           if (x$noVar1 == 0) {
             if (x$joint.clust == 0) cat("Survival event:\n")
-            if (x$joint.clust >= 1) cat("\n Recurrences:\n")
+            if (x$joint.clust >= 1) cat("\n ", first.section, "\n", sep = "") #!> modification affichage biv_surv 12/2026 Hélène
             cat("------------- \n")
             if (x$family[2] == 0) {
               if (!(x$typeof == 0)) {
@@ -816,7 +847,7 @@
       if (x$noVar1 == 1) {
         cat("\n")
         if (x$joint.clust == 0) cat("    Survival event: No covariates \n")
-        if (x$joint.clust >= 1) cat("    Recurrences: No covariates \n")
+        if (x$joint.clust >= 1) cat("    ", first.section, " No covariates \n", sep = "")#!> modification affichage biv_surv 12/2026 Hélène
         cat("    ----------- \n")
       }
 
@@ -862,7 +893,7 @@
             sep = "", "\n"
           )
         } else if (x$joint.clust == 2) {
-          cat("   theta (variance of u, association between recurrences and terminal event):", frail, "(SE (H):", seH.frail, ")", "p =", ifelse(signif(1 - pnorm(frail / seH.frail), digits - 1) == 0, "< 1e-16", signif(1 - pnorm(frail / seH.frail), digits - 1)), "\n")
+          cat("   theta (variance of u, association between ",first.event," and terminal event):", frail, "(SE (H):", seH.frail, ")", "p =", ifelse(signif(1 - pnorm(frail / seH.frail), digits - 1) == 0, "< 1e-16", signif(1 - pnorm(frail / seH.frail), digits - 1)), "\n")#!> modification affichage biv_surv 12/2026 Hélène
           cat("   eta (variance of v, intra-subject correlation):", x$eta, "(SE (H):", sqrt(((2 * (x$eta^0.5))^2) * diag(x$varH)[2]), ")", "p =", ifelse(signif(1 - pnorm(x$eta / sqrt(((2 * (x$eta^0.5))^2) * diag(x$varH)[2]), 1), digits - 1) == 0, "< 1e-16", signif(1 - pnorm(x$eta / sqrt(((2 * (x$eta^0.5))^2) * diag(x$varH)[2]), 1), digits - 1)), "\n")
         } else {
           cat("   theta (variance of Frailties, w):", frail, "(SE (H):", seH.frail, ")", "p =", ifelse(signif(1 - pnorm(frail / seH.frail), digits - 1) == 0, "< 1e-16", signif(1 - pnorm(frail / seH.frail), digits - 1)), "\n")
@@ -924,7 +955,7 @@
       if (x$joint.clust == 0) {
         cat("   n.events =", x$n.events)
       } else {
-        cat("   n.recurrent events =", x$n.events)
+        cat("   n", first.events," =", x$n.events)#!> modification affichage biv_surv 12/2026 Hélène
       }
       cat("\n")
       cat("   n.terminal events =", x$n.deaths)
@@ -933,7 +964,9 @@
       cat("\n")
       cat("   number of iterations:", x$n.iter, "\n")
       if (x$logNormal == 0) {
-        cat("   Number of nodes for the Gauss-Laguerre quadrature:", x$nb.gl, "\n")
+        if (!is.biv_surv) {#!> uniquement si biv_surv=FALSE,  modification affichage biv_surv 12/2026 Hélène
+          cat("   Number of nodes for the Gauss-Laguerre quadrature:",x$nb.gl,"\n")
+        }
       } else {
         cat("   Number of nodes for the Gauss-Hermite quadrature:", x$nb.gh, "\n")
       }
@@ -966,12 +999,21 @@
             cat("  Joint Log-Normal frailty model for a survival and a terminal event processes", "\n")
           }
         } else {
-          if ((x$logNormal == 0) & (x$joint.clust == 1)) {
-            cat("  Joint gamma frailty model for recurrent and a terminal event processes", "\n")
+          # !> modification affichage biv_surv 12/2026 Hélène
+          if (is.biv_surv & x$logNormal == 0) {
+            cat("  Bivariate Joint Survival Model with Shared Gamma Frailty", "\n")
+            cat("  for non-terminal and terminal events", "\n")
+          } else if (is.biv_surv & x$logNormal != 0) {
+            cat("  Bivariate Joint Survival Model with Shared Log-Normal Frailty", "\n")
+            cat("  for non-terminal and terminal events", "\n")
+          } else if ((x$logNormal == 0) & (x$joint.clust == 1)) {
+            cat("  Generalized Joint Survival Model with Shared Gamma Frailty", "\n")
+            cat("  for recurrent events and a terminal event", "\n")
           } else if ((x$logNormal == 0) & (x$joint.clust == 2)) {
             cat("  General Joint gamma frailty model for recurrent and a terminal event processes", "\n")
           } else {
-            cat("  Joint Log-Normal frailty model for recurrent and a terminal event processes", "\n")
+            cat("  Generalized Joint Survival Model with Shared Log-Normal Frailty", "\n")
+            cat("  for recurrent events and a terminal event", "\n")
           }
         }
         if (x$typeof == 0) {
@@ -983,7 +1025,7 @@
         if (x$noVar1 == 1) {
           cat("\n")
           if (x$joint.clust == 0) cat("    Survival event: No covariates \n")
-          if (x$joint.clust >= 1) cat("    Recurrences: No covariates \n")
+          if (x$joint.clust >= 1) cat("    ", first.section, " No covariates \n", sep = "")#!> modification affichage biv_surv 12/2026 Hélène
           cat("    ----------- \n")
         }
 
@@ -1009,7 +1051,7 @@
         if (x$joint.clust == 0) {
           cat("   n events=", x$n.events)
         } else {
-          cat("   n recurrent events=", x$n.events)
+          cat("   n ",first.events,"=", x$n.events) #!>modification affichage biv_surv 12/2026 Hélène
         }
         cat("\n")
         cat("   n terminal events=", x$n.deaths)
