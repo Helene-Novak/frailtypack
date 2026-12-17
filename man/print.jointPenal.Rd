@@ -14,7 +14,7 @@
 \item{\dots}{other unused arguments}
 }
 \value{
-Print, separately for each type of event (recurrent and terminal), the
+Print, separately for each type of event (recurrent or non terminal and terminal), the
 parameter estimates of the survival or hazard functions.
 }
 \description{

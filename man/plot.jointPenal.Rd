@@ -13,8 +13,12 @@ Xlab = "Time", Ylab = "Hazard function", ...)
 \item{x}{A joint model, i.e. an object of class \code{frailtyPenal} for
 Joint frailty model (output from calling \code{frailtyPenal} function).}
 
-\item{event}{a character string specifying the type of curve. Possible value
-are "Terminal", "Recurrent", or "Both". The default is "Both".}
+\item{event}{A character string specifying the type of curve.
+For standard joint frailty models, possible values are
+"Terminal", "Recurrent" or "Both".
+For bivariate joint survival models, possible values are
+"Terminal", "Non-terminal" or "Both".
+The default is "Both". Partial matching is allowed.}
 
 \item{type.plot}{a character string specifying the type of curve. Possible
 value are "Hazard", or "Survival". The default is "Hazard". Only the first
@@ -54,6 +58,11 @@ Plots estimated baseline survival and hazard functions of a joint frailty
 model (output from an object of class 'JointPenal' for joint frailty models
 ) for each type of event (terminal or recurrent). Confidence bands are
 allowed.
+}
+\details{
+For bivariate joint survival models fitted with
+biv_surv = TRUE, the non-terminal event curve corresponds
+to the first non-terminal event rather than to recurrent events.
 }
 \examples{
 

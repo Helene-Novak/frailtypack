@@ -6,8 +6,8 @@
 
 static const R_FortranMethodDef FortEntries[] = {
     {"additive",             (DL_FUNC) &F77_SUB(additive),             62},
-    {"cvpl",                 (DL_FUNC) &F77_SUB(cvpl),                 29},
-    {"cvpl_logn",            (DL_FUNC) &F77_SUB(cvpl_logn),            29},
+    {"cvpl",                 (DL_FUNC) &F77_SUB(cvpl),                 32}, /*!> ajout biv_surv 12/2026 Hélène*/
+    {"cvpl_logn",            (DL_FUNC) &F77_SUB(cvpl_logn),            32}, /*!> ajout biv_surv 12/2026 Hélène*/
     {"cvpl_long",            (DL_FUNC) &F77_SUB(cvpl_long),            38},
 	{"cvplnl",            	(DL_FUNC) &F77_SUB(cvplnl),                45},
     {"frailpenal",           (DL_FUNC) &F77_SUB(frailpenal),           59},
@@ -21,7 +21,7 @@ static const R_FortranMethodDef FortEntries[] = {
     {"joint_multiv",         (DL_FUNC) &F77_SUB(joint_multiv),         63},
 	{"longiuninl",         (DL_FUNC) &F77_SUB(longiuninl),             31},
     {"nested",               (DL_FUNC) &F77_SUB(nested),               58},
-    {"predict",              (DL_FUNC) &F77_SUB(predict),              44},
+    {"predict",              (DL_FUNC) &F77_SUB(predict),              45},  /*!> ajout biv_surv 12/2026 Hélène*/
     {"predict_biv",          (DL_FUNC) &F77_SUB(predict_biv),          32},
 	{"predictfam",          (DL_FUNC) &F77_SUB(predictfam),            31},
     {"predict_logn_sha",     (DL_FUNC) &F77_SUB(predict_logn_sha),     15},

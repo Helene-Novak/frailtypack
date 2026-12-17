@@ -10,7 +10,7 @@
     im3,im2,im1,im,mm3dc,mm2dc,mm1dc,mmdc,im3dc,im2dc,im1dc,imdc,date,datedc,zi,&
     c,cdc,nt0,nt1,nt1dc,nsujet,nva,nva1,nva2,ndate,ndatedc,nst, &
     effet,stra,ve,vedc,pe,ng,g,nig,indic_ALPHA,ALPHA,sig2, &
-    auxig,aux1,aux2,res1,res3,kkapa,resnonpen,nstRec,k0T,wtsvec,nb_gh
+    auxig,aux1,aux2,res1,res3,kkapa,resnonpen,nstRec,k0T,wtsvec,nb_gh,biv_surv !> ajout biv_surv 12/2026 Hélène
     use residusM
     !use comongroup,only:the1
     use comongroup,only:vet,vet2,the2
@@ -24,7 +24,7 @@
     double precision,dimension(2),intent(in)::k0
     double precision,intent(in)::thi,thj
     double precision,dimension(-2:npmax,nstRec)::the1T
-    integer::n,i,j,k,vj,ig,choix,jj
+    integer::n,i,j,k,vj,ig,choix,jj,l !> ajout l biv_surv 12/2026 Hélène
     integer,dimension(ngmax)::cpt
     double precision::pe2,som2,res,h1
     double precision,dimension(nstRec)::pe1T,som1T
@@ -106,7 +106,15 @@
                 j = k-1
                 if ((j.gt.1).and.(j.gt.vj))then
                     do jj=1,nstRec !en plus strates A.Lafourcade 07/2014
-                        som1T(jj) = som1T(jj)+the1T(j-4,jj)
+                        if (biv_surv.eq.1) then !> ajout biv_surv 12/2026 Hélène
+                            ! Somme de tous les coefficients des I-splines entierement integrees avant l'intervalle courant
+                            som1T(jj) = 0.d0
+                            do l=-2,j-4
+                                som1T(jj) = som1T(jj)+the1T(l,jj)
+                            enddo
+                        else ! Methode historique
+                            som1T(jj) = som1T(jj)+the1T(j-4,jj)
+                        endif
                     end do
                 vj  = j
                 endif
@@ -132,8 +140,15 @@
             if (((datedc(i)).ge.(zi(k-1))).and.(datedc(i).lt.zi(k)))then
                 j = k-1
                 if ((j.gt.1).and.(j.gt.vj))then
-                som2 = som2 + the2(j-4)
-                vj  = j
+                    if (biv_surv.eq.1) then !> ajout biv_surv 12/2026 Hélène
+                        som2 = 0.d0
+                        do l=-2,j-4
+                            som2 = som2+the2(l)
+                        enddo
+                    else ! Methode historique
+                        som2 = som2 + the2(j-4)
+                    endif
+                    vj  = j
                 endif
             endif
         end do

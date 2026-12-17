@@ -137,7 +137,8 @@ print.frailtyDesign <- function(x, digits = 2, ...) {
   modelName <- if (!is.null(x$model)) x$model else "Unknown model"
   dType     <- if (!is.null(x$data.type)) x$data.type else NA
   ratioVal  <- if (!is.null(x$ratio)) x$ratio else 1
-
+  biv_surv <- identical(x$model, "JFM") && isTRUE(x$biv_surv) # !> ajout biv_surv 12/2026 Hélène
+  
   # Groups, ni, kij, total subjects
   groupCount <- if (!is.null(x$Groups)) x$Groups else NA
   niVal      <- if (!is.null(x$ni)) x$ni else NA
@@ -199,13 +200,25 @@ print.frailtyDesign <- function(x, digits = 2, ...) {
   niLine  <- buildNiLine(modelName, dType, niVal, niType)
   kijLine <- buildKijLine(modelName, dType, kijVal, kijType)
 
+  # !> ajout biv_surv 12/2026 Hélène
+  if (biv_surv) {
+    niLine <- c(label = "Maximum number of non-terminal events per subject",value = "1")
+  }
+  
   # --- Title and Short Description ---
   cat("\n")
-  if (method == "power") {
-    cat(sprintf("Power Estimation Using a %s\n", modelName))
-  } else if (method == "ssize") {
-    cat(sprintf("Sample Size Estimation Using a %s\n", modelName))
+  # !> ajout biv_surv 12/2026 Hélène
+  modelLabel <- if (biv_surv) { 
+    "Bivariate Joint Survival Frailty Model"
+  } else {
+    modelName
   }
+  
+  if (method == "power") {
+    cat(sprintf("Power Estimation Using a %s\n", modelLabel))
+  } else if (method == "ssize") {
+    cat(sprintf("Sample Size Estimation Using a %s\n", modelLabel))
+  }#fin ajout
 
   modelDescription <- function(model, dType) {
     if (model == "NFM" && !is.null(dType)) {
@@ -255,7 +268,11 @@ print.frailtyDesign <- function(x, digits = 2, ...) {
     cat("\n")
   }
   if (!is.null(x$number.events.rec) && length(x$number.events.rec) == 2) {
-    cat("Expected total number of rec. events\n")
+    if (biv_surv) { # !> ajout biv_surv 12/2026 Hélène
+      cat("Expected total number of non-terminal events\n")
+    } else {
+      cat("Expected total number of rec. events\n")
+    }
     prLine("  Under the null (H0)", sprintf("%d", ceiling(x$number.events.rec[1])))
     prLine("  Under the alternative (HA)", sprintf("%d", ceiling(x$number.events.rec[2])))
     cat("\n")
@@ -286,13 +303,23 @@ print.frailtyDesign <- function(x, digits = 2, ...) {
     prLine("  Subjects are followed-up", ifelse(x$FUP.type == "fixed", "for a fixed period", "until the end of study"))
   }
   if (!is.null(x$tested.structure)) {
-    testedStr <- ifelse(tolower(x$tested.structure) == "joint",
-                        "both recurrent and terminal events",
-                        ifelse(tolower(x$tested.structure) == "betartest",
-                               "the recurrent events only",
-                               "the terminal events only"))
+    if (biv_surv) {# !> ajout biv_surv 12/2026 Hélène
+      testedStr <- ifelse(tolower(x$tested.structure) == "joint",
+                          "both non-terminal and terminal events",
+                          ifelse(
+                            tolower(x$tested.structure) == "betartest",
+                            "the non-terminal event only",
+                            "the terminal event only"))
+    } else {
+      testedStr <- ifelse(tolower(x$tested.structure) == "joint",
+                          "both recurrent and terminal events",
+                          ifelse(tolower(x$tested.structure) == "betartest",
+                                 "the recurrent events only",
+                                 "the terminal events only"))
+    }
     prLine("  Tested structure", testedStr)
   }
+  
   if (!is.null(x$ratio)) {
     allocRatio <- getAllocRatio(x$ratio)
     prLine("  Allocation ratio (exp:ctrl)", paste0(as.numeric(allocRatio$trt), ":", as.numeric(allocRatio$ctrl)))

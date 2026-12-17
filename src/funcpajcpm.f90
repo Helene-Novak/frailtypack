@@ -6,7 +6,7 @@
     !use comon,only:AG,nst,cens,t0dc
     use comon,only:nbintervR,nbintervDC,t0,t1,t1dc,c,cdc,nsujet,nva,nva1,nva2, &
     effet,stra,ve,vedc,ng,g,nig,indic_ALPHA,ALPHA,theta,nstRec, &
-    auxig,aux1,aux2,res1,res3,res4,ttt,tttdc,betacoef,kkapa,nb_gl
+    auxig,aux1,aux2,res1,res3,res4,ttt,tttdc,betacoef,kkapa,nb_gl,biv_surv !> ajout biv_surv 12/2026 Hélène
     use residusM
     use comongroup,only:vet,vet2
 
@@ -19,9 +19,9 @@
     double precision::thi,thj,sum,res
     double precision,dimension(np)::b,bh
     double precision,dimension(ngmax)::res2,res1dc,res2dc
-    double precision,dimension(ngmax)::integrale1,integrale2,integrale3,integrale3gap
+    double precision,dimension(ngmax)::integrale1,integrale2,integrale3,integrale3gap,logintegrale3 !> vraisemblance analytique pour biv_surv 12/2026 Hélène
     double precision,dimension(ngmax)::integrale4
-    double precision::logGammaJ,int
+    double precision::logGammaJ,int,shape_gamma,rate_gamma !> shape_gamma = a_i; rate_gamma  = A_i vraisemblance analytique pour biv_surv 12/2026 Hélène
     double precision,dimension(2)::k0
 
     kkapa=k0
@@ -64,6 +64,7 @@
         integrale1(k) = 0.d0
         integrale2(k) = 0.d0
         integrale3(k) = 0.d0
+        logintegrale3(k) = 0.d0 !> vraisemblance analytique pour biv_surv 12/2026 Hélène
         integrale4(k) = 0.d0
         integrale3gap(k) = 0.d0
         aux1(k)=0.d0
@@ -206,14 +207,58 @@
     end do
 
 !***************INTEGRALES ****************************
-    do ig=1,ng
-        auxig=ig
-        choix = 3
-        call gaulagj(int,choix,nb_gl)
-        integrale3(ig) = int !moins bon
-    end do
+!> vraisemblance analytique si biv_surv=1 12/2026 Hélène
+    if (biv_surv.eq.1) then 
+    ! ==============================================================
+    ! MODELE BIVARIATE :alpha = 1, donc l'intégrale sur la frailty gamma est analytique.
+    
+    ! I_i = Gamma(a_i) / A_i**a_i   
+    ! avec a_i = N_i + delta_i^D + 1/theta    
+    !  &   A_i = R_i + Lambda_i + 1/theta
+    !
+    ! Dans frailtypack :
+    !   N_i       = nig(ig)
+    !   delta_i^D = cdc(ig)
+    !   R_i       = res1(ig) - res3(ig)
+    !   Lambda_i  = aux1(ig)
+    !
+    ! On calcule DIRECTEMENT log(I_i) afin d'éviter overflow / underflow lors du calcul de Gamma(a_i)/A_i**a_i.
+    ! ==============================================================
 
-!************** FIN INTEGRALES **************************
+        do ig=1,ng
+            shape_gamma = dble(nig(ig)) &
+                        + dble(cdc(ig)) &
+                        + 1.d0/theta
+            rate_gamma = (res1(ig)-res3(ig)) &
+                       + aux1(ig) &
+                       + 1.d0/theta
+                       
+            ! Sécurité numérique : le taux doit être strictement positif
+            if (rate_gamma.le.0.d0) then 
+              funcpajcpm = -1.d9 
+              goto 123 
+            endif 
+            
+            logintegrale3(ig) = logGammaJ(shape_gamma) - shape_gamma*dlog(rate_gamma)
+        end do
+    else ! JFM original : quadrature de Gauss-Laguerre inchangée
+        do ig=1,ng
+            auxig=ig
+            choix=3
+            call gaulagJ(int,choix,nb_gl)
+
+            integrale3(ig)=int !moins bon
+
+            ! Sécurité numérique : le taux doit être strictement positif
+            if (integrale3(ig).le.0.d0) then 
+              funcpajcpm = -1.d9 
+              goto 123 
+            endif 
+            
+            logintegrale3(ig)=dlog(integrale3(ig))
+        end do
+    endif
+!>************** INTEGRALE SUR LA FRAILTY ****************************!>
 
     res = 0.d0
     do k=1,ng
@@ -227,7 +272,7 @@
 !                     + res2dc(k) - logGammaJ(1./theta)-dlog(theta)/theta -112.d0
 !                 else
                     res= res + res2(k) &
-                    + res2dc(k) - logGammaJ(1./theta)-dlog(theta)/theta+dlog(integrale3(k))
+                    + res2dc(k) - logGammaJ(1./theta)-dlog(theta)/theta+logintegrale3(k) !> vraisemblance analytique pour biv_surv 12/2026 Hélène
 !                 endif
             else
 !*************************************************************************
@@ -237,7 +282,7 @@
                 res= res + res2(k) &
                 + res2dc(k) &
                 - logGammaJ(1./theta)-dlog(theta)/theta &
-                + dlog(integrale3(k))
+                + logintegrale3(k) !> vraisemblance analytique pour biv_surv 12/2026 Hélène
             endif
             if ((res.ne.res).or.(abs(res).ge. 1.d30)) then
                 funcpajcpm=-1.d9

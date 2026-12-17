@@ -4,6 +4,14 @@
 #'
 #'
 #' @aliases summary.jointPenal print.summary.jointPenal
+#' 
+#' @details
+#' For bivariate joint survival models, hazard ratios are
+#' reported separately for the non-terminal and terminal events.
+#' The association parameter alpha is fixed at 1, and the
+#' dependence between the two event processes is characterized
+#' by the variance of the shared frailty.
+#' 
 #' @usage \method{summary}{jointPenal}(object, level = 0.95, len = 6, d = 2,
 #' lab="HR", ...)
 #' @param object output from a call to frailtyPenal for joint models
@@ -49,6 +57,11 @@
   function(object, level = .95, len = 6, d = 2, lab = "HR", ...) {
     if (is.null(object$family)) {
       x <- object
+      #!> modification affichage biv_surv 12/2026 Hélène
+      is.biv_surv <- isTRUE(x$biv_surv)
+      first.section <- if (is.biv_surv) "Non-terminal event:" else "Recurrences:"
+      first.risk <- if (is.biv_surv) "non-terminal event" else "recurrent events"
+      #!> fin modif
       if (!inherits(x, "jointPenal")) {
         stop("Object must be of class 'frailtyPenal'")
       }
@@ -85,8 +98,8 @@
 
       mx <- max(nchar(lab)) + 1
 
-      cat("Recurrences:\n")
-      cat("------------- \n")
+      cat(first.section, "\n", sep = "")#!> modification affichage biv_surv 12/2026 Hélène
+      cat("----------------------- \n")
       cat(paste(rep(" ", mx), collapse = ""), paste("   ", dimnames(n)[[2]]), "\n")
       for (i in 1:x$nvarnotdep[1])
       {
@@ -97,7 +110,7 @@
 
       cat("\n")
       cat("Terminal event:\n")
-      cat("--------------- \n")
+      cat("----------------------- \n")
       cat(paste(rep(" ", mx), collapse = ""), paste("   ", dimnames(n)[[2]]), "\n")
       for (i in (x$nvarnotdep[1] + 1):dd[1])
       {
@@ -106,6 +119,11 @@
       }
     } else {
       x <- object
+      #!> modification affichage biv_surv 12/2026 Hélène
+      is.biv_surv <- isTRUE(x$biv_surv)
+      first.section <- if (is.biv_surv) "Non-terminal event:" else "Recurrences:"
+      first.risk <- if (is.biv_surv) "non-terminal event" else "recurrent events"
+      #!> fin modif
       if (!inherits(x, "jointPenal")) {
         stop("Object must be of class 'frailtyPenal'")
       }
@@ -142,8 +160,8 @@
 
       mx <- max(nchar(lab)) + 1
 
-      cat("Recurrences:\n")
-      cat("------------- \n")
+      cat(first.section, "\n", sep = "") #!>modification affichage biv_surv 12/2026 Hélène
+      cat("----------------------- \n")
       cat(
         paste(rep(" ", mx - 2), collapse = ""),
         paste("  ", dimnames(n)[[2]][1]),
@@ -163,7 +181,7 @@
 
       cat("\n")
       cat("Terminal event:\n")
-      cat("--------------- \n")
+      cat("----------------------- \n")
       cat(
         paste(rep(" ", mx - 2), collapse = ""),
         paste("  ", dimnames(n)[[2]][1]),
@@ -272,10 +290,16 @@
 
             # Only interpret direction if significant
             if (x$alpha > 0) {
-              dir_alpha <- "a higher risk of recurrent events is associated with a higher risk of terminal event (alpha > 0)."
-            } else {
-              dir_alpha <- "a higher risk of recurrent events is associated with a lower risk of terminal event (alpha < 0)."
-            }
+              dir_alpha <- paste0( #!> modification affichage biv_surv 12/2026 Hélène
+                "a higher risk of ", first.risk,
+                " is associated with a higher risk of terminal event (alpha > 0)."
+              )
+              } else {
+                dir_alpha <- paste0( #!> modification affichage biv_surv 12/2026 Hélène
+                  "a higher risk of ", first.risk,
+                  " is associated with a lower risk of terminal event (alpha < 0)."
+                )
+              }
           } else {
             msg_alpha <- "The association parameter alpha is not significantly different from zero"
             dir_alpha <- "the two processes are considered independent."
@@ -286,16 +310,23 @@
             msg_alpha, x$alpha, fmt_pval(x$alpha_p.value), dir_alpha
           )
         } else {
-          # alpha is fixed (with argument Alpha = "None")
-          alphaInterpret <- sprintf(
-            "The association parameter was fixed (alpha = 1). A higher risk of recurrent events is associated with a higher risk of terminal event."
-          )
+          #!> modification affichage biv_surv 12/2026 Hélène, alpha is fixed (with argument Alpha = "None")
+          if (is.biv_surv) {
+            alphaInterpret <- ""
+          } else {
+            alphaInterpret <- sprintf(
+              "The association parameter was fixed (alpha = 1). A higher risk of recurrent events is associated with a higher risk of terminal event."
+            )
+          }
         }
       }
 
-      cat(strwrap(thetaInterpret), sep = "\n")
-      cat("\n")
+    cat(strwrap(thetaInterpret), sep = "\n")
+    cat("\n")
+    
+    if (nzchar(alphaInterpret)) {
       cat(strwrap(alphaInterpret), sep = "\n")
       cat("\n")
+    }
     }
   }

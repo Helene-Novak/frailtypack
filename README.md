@@ -1,7 +1,7 @@
 # frailtypack
 
 [![CRAN version](https://www.r-pkg.org/badges/version/frailtypack)](https://CRAN.R-project.org/package=frailtypack)
-[![R-CMD-check](https://github.com/vrondeau/frailtypack/actions/workflows/R.yml/badge.svg)](https://github.com/vrondeau/frailtypack/actions/workflows/R.yml)
+[![R-CMD-check](https://github.com/vrondeau/frailtypack)](https://github.com/vrondeau/frailtypack)
 [![CRAN downloads](https://cranlogs.r-pkg.org/badges/grand-total/frailtypack)](https://CRAN.R-project.org/package=frailtypack)
 
 ## Overview

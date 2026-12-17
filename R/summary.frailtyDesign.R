@@ -170,13 +170,24 @@ summary.frailtyDesign <- function(object, digits = 2, ...) {
   dType    <- if (!is.null(x$data.type)) x$data.type else NA
   testType <- if (!is.null(x$testType)) x$testType else "2-sided"
   sideText <- if (tolower(testType) == "1-sided") "1-sided" else "2-sided"
+  biv_surv <- identical(x$model, "JFM") && isTRUE(x$biv_surv) # !> ajout biv_surv 12/2026 Hélène
 
   testedStr <- if (!is.null(x$tested.structure)) {
-    ifelse(tolower(x$tested.structure) == "joint",
-           "both recurrent and terminal events",
-           ifelse(tolower(x$tested.structure) == "betartest",
-                  "the recurrent events only",
-                  "the terminal events only"))
+    if (biv_surv) { # !> ajout biv_surv 12/2026 Hélène
+      ifelse(
+        tolower(x$tested.structure) == "joint",
+        "both non-terminal and terminal events",
+        ifelse(tolower(x$tested.structure) == "betartest",
+               "the non-terminal event only",
+               "the terminal event only"))
+    } else {
+      ifelse(
+        tolower(x$tested.structure) == "joint",
+        "both recurrent and terminal events",
+        ifelse(tolower(x$tested.structure) == "betartest",
+               "the recurrent events only",
+               "the terminal events only"))
+    }
   } else {
     NA
   }
@@ -267,12 +278,21 @@ summary.frailtyDesign <- function(object, digits = 2, ...) {
   # --- Build Table Lines ---
   niLine  <- buildNiLine(model, dType, niVal, niType)
   kijLine <- buildKijLine(model, dType, kijVal, kijType)
-
+  if (biv_surv) {# !> ajout biv_surv 12/2026 Hélène
+    niLine <- c(label = "Maximum number of non-terminal events per subject",value = "1")
+  }
+  
   # --- Title and Short Description ---
-  if (method == "power") {
-    cat(sprintf("Power Estimation Using a %s\n", model))
+  modelLabel <- if (biv_surv) { # !> ajout biv_surv 12/2026 Hélène
+    "Bivariate Joint Survival Frailty Model"
   } else {
-    cat(sprintf("Sample Size Estimation Using a %s\n", model))
+    model
+  }
+  
+  if (method == "power") {
+    cat(sprintf("Power Estimation Using a %s\n", modelLabel))
+  } else {
+    cat(sprintf("Sample Size Estimation Using a %s\n", modelLabel))
   }
 
   modelDescription <- function(model, dType) {
@@ -353,7 +373,11 @@ summary.frailtyDesign <- function(object, digits = 2, ...) {
       }
     }
   }
-
+  
+  if (biv_surv) { # !> ajout biv_surv 12/2026 Hélène
+    recEventClause <-"and at most one non-terminal event per subject"
+  }
+  
   designLabel <- ""
   if (model == "SFM") {
     if (dType == "grouped" && !is.na(groupCount) && !anyNA(niVal)) {
@@ -454,19 +478,28 @@ summary.frailtyDesign <- function(object, digits = 2, ...) {
       hrPart <- sprintf("Under the null hypothesis (H0), the hazard ratio is %s, whereas under the alternative (HA), it is %s.",
                         formatHR(HRrecur.H0), formatHR(HRrecur.HA))
     }
+  } else if (biv_surv) { # !> ajout biv_surv 12/2026 Hélène
+    hrPart <- sprintf("Under H0, the HR for the non-terminal event is %s and the HR for the terminal event is %s; under HA, the HRs are %s and %s, respectively.",
+                      formatHR(HRrecur.H0),formatHR(HRterm.H0),
+                      formatHR(HRrecur.HA),formatHR(HRterm.HA))
   } else {
     hrPart <- sprintf("Under the null hypothesis (H0), the HR for recurrent event is %s and the HR for terminal event is %s; under the alternative (HA), the HRs are %s and %s, respectively.",
                       formatHR(HRrecur.H0), formatHR(HRterm.H0),
                       formatHR(HRrecur.HA), formatHR(HRterm.HA))
   }
-
+  
   eventsPart <- ""
   if (model %in% c("SFM", "NFM") && !is.na(nEv.recH0) && !is.na(nEv.recHA)) {
     eventsPart <- sprintf("Based on these assumptions, we anticipate approximately %d events under H0 and %d under HA.",
                           nEv.recH0, nEv.recHA)
   } else if (!is.na(nEv.recH0) && !is.na(nEv.recHA) && !is.na(nEv.dthH0) && !is.na(nEv.dthHA)) {
-    eventsPart <- sprintf("Based on these assumptions, we anticipate about %d recurrent events and %d terminal events under H0, versus %d and %d under HA, respectively.",
-                          nEv.recH0, nEv.dthH0, nEv.recHA, nEv.dthHA)
+    if (biv_surv) { # !> ajout biv_surv 12/2026 Hélène
+      eventsPart <- sprintf("Based on these assumptions, we anticipate about %d non-terminal events and %d terminal events under H0, versus %d and %d under HA, respectively.",
+                            nEv.recH0,nEv.dthH0,nEv.recHA,nEv.dthHA)
+    } else {
+      eventsPart <- sprintf("Based on these assumptions, we anticipate about %d recurrent events and %d terminal events under H0, versus %d and %d under HA, respectively.",
+                            nEv.recH0, nEv.dthH0, nEv.recHA, nEv.dthHA)
+    }
   }
 
   finalReport <- paste(opener, secondPart, hrPart, eventsPart)

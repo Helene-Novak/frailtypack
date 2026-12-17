@@ -23,7 +23,13 @@
 Print the probabilities estimated.
 }
 \description{
-Print a short summary of results of prediction function.
+Print the predicted event probabilities obtained from the prediction function.
+For bivariate joint survival models (biv_surv = TRUE), recurrent event
+terminology is replaced by non-terminal event terminology. The second and
+third terminal predictions account for and ignore the individual non-terminal
+event history, respectively. The first terminal prediction is not returned.
+The non-terminal prediction is the net probability of the first non-terminal
+event and is zero if this event has already occurred.
 }
 \seealso{
 \code{\link{prediction}}

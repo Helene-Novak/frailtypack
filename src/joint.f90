@@ -37,8 +37,9 @@
     integer:: ng0, nfam0, maxit0,npinit,nvatmp,mt1,mt2,mt11,mt12,nstRecAux, &
     str, noVar1, noVar2, indic_alpha0, indic_xi0 !nn
     integer,dimension(4),intent(in)::mtaille
-    integer, dimension(2), intent(in)::noVar, nbinterv0, indices0 !IJ: removed ngrp; Myriam : noVar = [noVar1, noVar2] ; nbinterv0 = [nbintervR00, nbintervDC0] ; indices0 = [indic_alpha0, indic_xi0]
-    integer, dimension(3), intent(in)::ngrp !IJ: modification to ML's earlier comment: ngrp = [nbsubclust,nbclust,nstrata];
+    integer, dimension(2), intent(in)::noVar, nbinterv0 !IJ: removed ngrp; Myriam : noVar = [noVar1, noVar2] ; nbinterv0 = [nbintervR00, nbintervDC0] ; indices0 = [indic_alpha0, indic_xi0]
+    
+    integer, dimension(3), intent(in)::ngrp, indices0 !IJ: modification to ML's earlier comment: ngrp = [nbsubclust,nbclust,nstrata]; !> ajout biv_surv in indices 12/2026 Hélène
     integer,intent(in)::nsujet0, nz0,nva10,nva20,lignedc0, initialize !ag0
      double precision,dimension(nz0+6),intent(out)::ziOut
     integer::np,equidistant
@@ -125,6 +126,8 @@
     integer,intent(in)::typeJoint0 !initialisation
 !    double precision,dimension(nn)::Bshared
 
+    integer :: biv_surv0 !> ajout biv_surv 12/2026 Hélène
+    
     integer::ngtemp
     integer,intent(in)::logNormal0
     integer,dimension(2),intent(in)::nbgauss
@@ -149,6 +152,8 @@
     
     indic_alpha0 = indices0(1)
     indic_xi0 = indices0(2)
+    
+    biv_surv0   = indices0(3) !> ajout biv_surv 12/2026 Hélène
     
     nbintervR0 = nbinterv0(1)
     nbintervDC0 = nbinterv0(2)
@@ -200,6 +205,8 @@
     k0(2) = axT(2) !on a besoin de k0 pour le joint cluster,timedep et intcens
     indic_alpha = indic_alpha0
     indic_xi = indic_xi0
+    
+    biv_surv = biv_surv0 !> transmition a comon ajout biv_surv 12/2026 Hélène
        
     if (typeJoint == 2) then
         model = 5             !! FB, IMPORTANT! , choix du modele
@@ -288,10 +295,23 @@
     else
         ndatemaxdc=2*lignedc
     end if
-
+    
+    !> ajout biv_surv 12/2026 Hélène - pour avoir la bonne borne sup pour les splines
+    if (biv_surv.eq.1.and.typeof.eq.0) then
+        ndatemaxdc = ndatemaxdc + 1
+    endif
 
     if (typeof == 0) then
         allocate(nt0dc(ngtemp),nt1dc(ngtemp),nt0(nsujetmax),nt1(nsujetmax),ntU(nsujetmax))
+                
+        !> correction allocation 12/2026 Hélène
+        nt0 = 0
+        nt1 = 0
+        ntU = 0
+        nt0dc = 0
+        nt1dc = 0
+        !> fin ajout allocation
+        
         allocate(mm3dc(ndatemaxdc),mm2dc(ndatemaxdc),mm1dc(ndatemaxdc),mmdc(ndatemaxdc) &
         ,im3dc(ndatemaxdc),im2dc(ndatemaxdc),im1dc(ndatemaxdc),imdc(ndatemaxdc))
     end if
@@ -584,7 +604,15 @@ end if
     end if
 
     ndatemax=2*nsujet+sum(ic0)
-    allocate(date(ndatemax),datedc(ndatemax))
+    
+    !> ajout biv_surv 12/2026 Hélène - pour avoir la bonne borne sup pour les splines
+    if (biv_surv.eq.1.and.typeof.eq.0) then
+        ndatemax = ndatemax + 1 ! Une place supplementaire pour la borne commune
+        allocate(date(ndatemax),datedc(ndatemaxdc))
+    else ! Code historique
+        allocate(date(ndatemax),datedc(ndatemax))
+    endif
+    
     date = 0.d0 ! Myriam
     datedc = 0.d0 ! Myriam
 
@@ -670,6 +698,23 @@ end if
             date(k) = aux(i)
         endif
     end do
+    
+    !> ajout biv_surv 12/2026 Hélène - pour avoir la bonne borne sup pour les splines
+    ! Common spline domain for the non-terminal and terminal events
+    if (biv_surv.eq.1.and.typeof.eq.0) then
+        if (maxtdc.gt.maxt) maxt = maxtdc ! Borne superieure commune
+        maxtdc = maxt
+        ! Ajouter la borne commune a la grille non terminale si elle n'est pas deja presente
+        if (date(k).lt.maxt) then
+            k = k + 1
+            date(k) = maxt
+        endif
+        ! Ajouter la borne commune a la grille terminale si elle n'est pas deja presente
+        if (datedc(ndatedc).lt.maxtdc) then
+            ndatedc = ndatedc + 1
+            datedc(ndatedc) = maxtdc
+        endif
+    endif
 
     if(typeof == 0) then
 
@@ -809,21 +854,20 @@ end if
             endif
             moyrecu =  moyrecu + dble(nig(k))
 
-            if(t0dc(k).eq.0.d0)then
+            if(dabs(t0dc(k)) .lt. 1.d-8)then !> correction égalité stricte 12/2026 Hélène avant : t0dc(k).eq.0.d0)then
                 nt0dc(k) = 0
             endif
         end if
-
-        if(t0dc(k).ne.0.d0)then
+        if(dabs(t0dc(k)).ge.1.d-8)then !> correction égalité stricte 12/2026 Hélène avant :if(t0dc(k).ne.0.d0)then
             indictronqdc=1
         endif
 
         if (typeof == 0) then
             do j=1,ndatedc
-                if(datedc(j).eq.t0dc(k))then
+                if(dabs(datedc(j) - t0dc(k)) .lt. 1.d-8)then !> correction égalité stricte 12/2026 Hélène avant : datedc(j).eq.t0dc(k))then
                     nt0dc(k)=j
                 endif
-                if(datedc(j).eq.t1dc(k))then
+                if(dabs(datedc(j) - t1dc(k)) .lt. 1.d-8)then !> correction égalité stricte 12/2026 Hélène avant : datedc(j).eq.t1dc(k))then
                     nt1dc(k)=j
                 endif
             end do
@@ -838,19 +882,18 @@ end if
                 nt0(i) = 0
             endif
         end if
-
-        if(t0(i).ne.0.d0)then
+        if(dabs(t0(i)).ge.1.d-8)then !> correction égalité stricte 12/2026 Hélène avant : if(t0(i).ne.0.d0)then
             indictronq=1
         endif
         if (typeof == 0) then
             do j=1,ndate
-                if(date(j).eq.t0(i))then
+                if(dabs(date(j) - t0(i)) .lt. 1.d-8) then !> correction égalité stricte 12/2026 Hélène / avant : (date(j).eq.t0(i))then
                     nt0(i)=j
                 endif
-                if(date(j).eq.t1(i))then
+                if(dabs(date(j) - t1(i)) .lt. 1.d-8) then !> correction égalité stricte 12/2026 Hélène / avant :(date(j).eq.t1(i))then
                     nt1(i)=j
                 endif
-                if(date(j).eq.tU(i))then
+                if(dabs(date(j) - tU(i)) .lt. 1.d-8) then !> correction égalité stricte 12/2026 Hélène / avant : (date(j).eq.tU(i))then
                     ntU(i)=j
                 endif
             end do
@@ -1464,10 +1507,10 @@ end if
                 do k = 1, nsujet
                     if (typeof == 0) then
                         do j=1,ndate
-                            if(date(j).eq.t1(k))then
+                            if(dabs(date(j)-t1(k)).lt.1.d-8)then !> correction égalité stricte 12/2026 Hélène avant : if(date(j).eq.t1(k))then
                                 nt1(k)=j
                             endif 
-                            if(date(j).eq.tU(k))then
+                            if(dabs(date(j)-tU(k)).lt.1.d-8)then !> correction égalité stricte 12/2026 Hélène avant : if(date(j).eq.tU(k))then
                                 ntU(k)=j
                             endif
                         end do
@@ -1553,10 +1596,10 @@ end if
             do k = 1, nsujet
                 if (typeof == 0) then
                     do j=1,ndate
-                        if(date(j).eq.t1(k))then
+                        if(dabs(date(j)-t1(k)).lt.1.d-8)then !> correction égalité stricte 12/2026 Hélène avant : if(date(j).eq.t1(k))then
                             nt1(k)=j
                         endif 
-                        if(date(j).eq.tU(k))then
+                        if(dabs(date(j)-tU(k)).lt.1.d-8)then !> correction égalité stricte 12/2026 Hélène avant : if(date(j).eq.tU(k))then
                             ntU(k)=j
                         endif
                     end do
@@ -3297,19 +3340,20 @@ end if
 double precision  function func3Jgap(frail)
 ! calcul de l integrant, pour un effet aleatoire donné frail et un groupe donne auxig (cf funcpa)
     use tailles
-    use comon,only:res1,cdc,nig,theta,eta,aux1!,m3m3,m2m2,m1m1,mmm,m3m2,m3m1,m3m,m2m1,m2m,m1m, &
+    use comon,only:res1,cdc,nig,theta,eta,aux1,auxig!,m3m3,m2m2,m1m1,mmm,m3m2,m3m1,m3m,m2m1,m2m,m1m, &
     !mm3,mm2,mm1,mm,im3,im2,im1,im,date,zi,t0,t1,c,nt0,nt1,nsujet,nva,ndate, &
     !nst,stra,ve,pe,effet,nz1,nz2,ng,g,AG,resnonpen,tU,ntU,d,dmax, &
     !nva1,nva2,t0dc,t1dc,nt0dc,nt1dc,ndatedc,datedc,res3,res4,res5,&
     !vedc,aux2
+    !> ajout import auxig 12/2026 Hélène
 
     implicit none
 
       double precision  frail
 
 ! ****auxig
-      integer :: auxig
-      common /auxig/auxig
+      !integer :: auxig !> import auxig 12/2026 Hélène
+      !common /auxig/auxig
 
 
 !     %%%%%%%%%%%%% TIME-SCALE %%%%%%%%%%%%%%%%%%%%%%%%%
@@ -3338,19 +3382,20 @@ double precision  function func3Jgap(frail)
       double precision  function func4Jyass(frail)
 ! calcul de l integrant, pour un effet aleatoire donné frail et un groupe donne auxig (cf funcpa)
     use tailles
-    use comon,only:theta,eta,res4,res5!,m3m3,m2m2,m1m1,mmm,m3m2,m3m1,m3m,m2m1,m2m,m1m, &
+    use comon,only:theta,eta,res4,res5,auxig!,m3m3,m2m2,m1m1,mmm,m3m2,m3m1,m3m,m2m1,m2m,m1m, &
     !mm3,mm2,mm1,mm,im3,im2,im1,im,date,zi,t0,t1,c,nt0,nt1,nsujet,nva,ndate, &
     !nst,stra,ve,pe,effet,nz1,nz2,ng,g,nig,AG,resnonpen,tU,ntU,d,dmax, &
     !nva1,nva2,t0dc,t1dc,cdc,nt0dc,nt1dc,ndatedc,datedc,res1,res3,&
     !vedc,aux1,aux2
-
+    !> ajout import auxig 12/2026 Hélène
+    
     implicit none
 
       double precision  frail
 
 ! ****auxig
-      integer :: auxig
-      common /auxig/auxig
+      !integer :: auxig !> ajout auxig 12/2026 Hélène
+      !common /auxig/auxig
 
 
 !     %%%%%%%%%%%%% TIME-SCALE %%%%%%%%%%%%%%%%%%%%%%%%%
@@ -3376,11 +3421,13 @@ double precision  function func3Jgap(frail)
       double precision  function func4gap(frail)
 ! calcul de l integrant, pour un effet aleatoire donné frail et un groupe donne auxig (cf funcpa)
      use tailles
-    use comon,only:res1,aux1,theta,cdc,nig!m3m3,m2m2,m1m1,mmm,m3m2,m3m1,m3m,m2m1,m2m,m1m, &
+    use comon,only:res1,aux1,theta,cdc,nig,auxig !m3m3,m2m2,m1m1,mmm,m3m2,m3m1,m3m,m2m1,m2m,m1m, &
     !mm3,mm2,mm1,mm,im3,im2,im1,im,date,zi,t0,t1,c,nt0,nt1,nsujet,nva,ndate, &
     !nst,stra,ve,pe,effet,nz1,nz2,ng,g,AG,resnonpen,eta,tU,ntU,d,dmax, &
     !nva1,nva2,t0dc,t1dc,nt0dc,nt1dc,ndatedc,datedc,res3,res4,res5,&
     !vedc,aux2
+    !> ajout auxig 12/2026 Hélène
+    
     implicit none
 
       double precision  frail
@@ -3388,8 +3435,8 @@ double precision  function func3Jgap(frail)
 
 
 ! ****auxig
-      integer :: auxig
-      common /auxig/auxig
+      !integer :: auxig !> ajout auxig 12/2026 Hélène
+      !common /auxig/auxig
 
 !     %%%%%%%%%%%%% TIME-SCALE %%%%%%%%%%%%%%%%%%%%%%%%%
       integer gap
@@ -3417,20 +3464,21 @@ double precision  function func3Jgap(frail)
       double precision  function func5(frail)
 ! calcul de l integrant, pour un effet aleatoire donné frail et un groupe donne auxig (cf funcpa)
      use tailles
-    use comon,only:aux1,res3,nig,theta,cdc,res1!,m3m3,m2m2,m1m1,mmm,m3m2,m3m1,m3m,m2m1,m2m,m1m, &
+    use comon,only:aux1,res3,nig,theta,cdc,res1,auxig !,m3m3,m2m2,m1m1,mmm,m3m2,m3m1,m3m,m2m1,m2m,m1m, &
     !mm3,mm2,mm1,mm,im3,im2,im1,im,date,zi,t0,t1,c,nt0,nt1,nsujet,nva,ndate, &
     !nst,stra,ve,pe,effet,nz1,nz2,ng,g,AG,resnonpen,eta,tU,ntU,d,dmax, &
     !nva1,nva2,t0dc,t1dc,nt0dc,nt1dc,ndatedc,datedc,res4,res5,&
     !vedc,aux2
-
+    !> ajout auxig 12/2026 Hélène
+    
     implicit none
 
       double precision  frail
 
 
 ! ****auxig
-      integer :: auxig
-      common /auxig/auxig
+      !integer :: auxig !> ajout auxig 12/2026 Hélène
+      !common /auxig/auxig
 
 
 !     %%%%%%%%%%%%% TIME-SCALE %%%%%%%%%%%%%%%%%%%%%%%%%
@@ -3462,19 +3510,21 @@ double precision  function func3Jgap(frail)
       double precision  function func6(frail)
 ! calcul de l integrant, pour un effet aleatoire donné frail et un groupe donne auxig (cf funcpa)
       use tailles
-    use comon,only:res4,res5,nig,theta!,m3m3,m2m2,m1m1,mmm,m3m2,m3m1,m3m,m2m1,m2m,m1m, &
+    use comon,only:res4,res5,nig,theta,auxig !,m3m3,m2m2,m1m1,mmm,m3m2,m3m1,m3m,m2m1,m2m,m1m, &
     !mm3,mm2,mm1,mm,im3,im2,im1,im,date,zi,t0,t1,c,nt0,nt1,nsujet,nva,ndate, &
     !nst,stra,ve,pe,effet,nz1,nz2,ng,g,AG,resnonpen,eta,tU,ntU,d,dmax, &
     !nva1,nva2,t0dc,t1dc,cdc,nt0dc,nt1dc,ndatedc,datedc,res1,res3,&
     !vedc,aux1,aux2
+    !> ajout auxig 12/2026 Hélène
+    
     implicit none
 
       double precision  frail
 
 
 ! ****auxig
-      integer :: auxig
-      common /auxig/auxig
+      !integer :: auxig !> ajout auxig 12/2026 Hélène
+      !common /auxig/auxig
 
 !     %%%%%%%%%%%%% TIME-SCALE %%%%%%%%%%%%%%%%%%%%%%%%%
       integer gap

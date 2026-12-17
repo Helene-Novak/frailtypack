@@ -1,3 +1,25 @@
+Changes in Version 3.9.0 December 2026
+o New features : Added the biv_surv argument to frailtyPenal() to fit a bivariate joint survival model for a unique non-terminal event (the first one) and a terminal event, using a shared gamma or log-normal frailty.
+o New features : In the bivariate joint survival model likelihood: implementation of an analytical integration over the shared gamma frailty
+o New features : Extended prediction() to provide dynamic predictions of terminal and first non-terminal events for bivariate joint survival models, conditional on survival and the observed non-terminal event history. Analytical integration is used for gamma frailty and Gauss-Hermite quadrature for log-normal frailty. Monte-Carlo confidence intervals are also available.
+o New features : Extended epoce() to assess the predictive accuracy of bivariate joint survival models using MPOL for external validation and both MPOL and CVPOL for internal validation.
+o New features : Extended Diffepoce() to compare two bivariate joint survival models or a bivariate joint survival model with a standard joint frailty model, provided that compatible event histories and risk sets are used.
+o New features : Added the biv_surv argument to JFM.power() and JFM.ssize() to compute power and sample size for bivariate joint survival models with shared gamma frailty, Weibull baseline hazards and two-sided Wald tests.
+o New features : Extended hazard() and survival() to accept vectors of time points and return matrices of estimated baseline hazard and survival functions.
+o New features : Updated printing, summary and plotting methods to distinguish first non-terminal events from recurrent events when using bivariate joint survival models.
+o New features : Added a warning in frailtyPenal() suggesting the use of a bivariate joint survival model when fitting a standard joint frailty model to data with at most one observed non-terminal event per subject.
+o Bug fixes : Fixed an issue in the optimization routine marq98jAlt (global log-likelihood was overwritten)
+o Bug fixes : Fixed an issue in joint.f90 by initializing allocated index arrays to prevent the use of undefined values.
+o Bug fixes : Replaced strict floating-point equality comparisons in joint.f90 with tolerance-based comparisons.
+o Bug fixes : Fixed incorrect Gauss-Laguerre quadrature nodes and weights for nb.gl = 32 in src/Adonnees.f90. The values were recalculated using the roots of the 32nd-order Laguerre polynomial and the corresponding transformed quadrature weights. This correction addresses potential numerical instabilities and likelihood computation failures in joint frailty models.
+o Bug fixes : Fixed incorrect time-range checks in hazard() and survival() by comparing evaluation times with the lower and upper bounds of the fitted baseline functions instead of vectors of time points.
+o Bug fixes : Fixed the rejection of valid negative MPOL and CVPOL values in epoce() for joint frailty models. Numerical failures are now identified separately from valid negative prognostic loss estimates.
+o Bug fixes : Corrected the computation of tracking intervals in Diffepoce() by using the number of subjects at risk rather than the number of non-zero individual log-likelihood contributions.
+o Bug fixes : Improved consistency checks in Diffepoce() for validation methods, prediction times, individual contributions and risk sets.
+o Bug fixes : Improved numerical and input validation in prediction(), epoce() and the power and sample size calculations for joint frailty models.
+o Bug fixes : Added explicit handling of zero frailty variance in EPOCE calculations for standard joint frailty models with gamma or log-normal frailty.
+o Bug fixes : Fixed reversed chemotherapy treatment labels in the readmission and readmission2 datasets. The corrected datasets contain 186 patients who received chemotherapy and 217 patients who did not, consistent with the original publication by Gonzalez et al. (2005). Previous analyses involving the chemo variable should be interpreted with caution and may need to be updated.
+
 Changes in Version 3.8.2 November 2026
 o Added the GitHub repository and issue tracker URLs to the package metadata.
 o Added unit tests.

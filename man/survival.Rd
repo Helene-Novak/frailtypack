@@ -7,12 +7,18 @@
 survival(t, ObjFrailty)
 }
 \arguments{
-\item{t}{time for survival function.}
+\item{t}{A numeric value or a numeric vector of finite times
+at which the baseline survival function is evaluated.
+Times must lie within the admissible range of the fitted model.}
 
 \item{ObjFrailty}{an object from the frailtypack fit.}
 }
 \value{
-return the value of survival function in t.
+For a single time, a numeric vector containing the
+estimated baseline survival probabilities for the relevant
+strata and event types. For multiple times, a matrix with
+one row per supplied time, in the same order as t, and one
+column per corresponding stratum or event type.
 }
 \description{
 Let t be a continuous variable, we determine the value of the survival
@@ -31,6 +37,9 @@ strata(sex),n.knots=10,kappa=c(10000,10000),data=readmission)
 
 #-- calling survival
 survival(20,fit.shared)
+
+# Evaluation at several time points
+survival(c(10, 15, 20), fit.shared)
 
 }
 

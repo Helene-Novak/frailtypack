@@ -1,7 +1,7 @@
 Package: frailtypack
 Title: Shared, Joint (Generalized) Frailty Models; Surrogate Endpoints
-Version: 3.8.2
-Date: 2026-11-02
+Version: 3.9.0
+Date: 2026-12-17
 Authors@R: c(
     person("Virginie", "Rondeau", , "virginie.rondeau@u-bordeaux.fr", role = c("aut", "cre"),
            comment = c(ORCID = "0000-0001-7109-4831")),
@@ -23,6 +23,7 @@ Authors@R: c(
     person("Adrien", "Orué", role = "aut"),
     person("Ayoub", "Bifenzi", role = "aut"),
     person("Viviane", "Philipps", role = "aut"),
+    person("Hélène", "Novakowski", role = "aut"),
     person("David", "Hill", role = "cph"),
     person("John", "Burkardt", role = "cph"),
     person("Alan", "Genz", role = "cph"),
@@ -48,6 +49,7 @@ Author: Virginie Rondeau [aut, cre] (ORCID:
   Adrien Orué [aut],
   Ayoub Bifenzi [aut],
   Viviane Philipps [aut],
+  Hélène Novakowski [aut],
   David Hill [cph],
   John Burkardt [cph],
   Alan Genz [cph],
@@ -65,7 +67,10 @@ Description: The following several classes of frailty models using a
     effects.  4) Joint frailty models in the context of the joint
     modelling for recurrent events with terminal event for clustered data
     or not. A joint frailty model for two semi-competing risks and
-    clustered data is also proposed.  5) Joint general frailty models in
+    clustered data is also proposed. A bivariate joint survival model with 
+    shared frailty is also available for the analysis of a composite 
+    endpoint including two survival endpoints (time to first non-terminal 
+    event and time to terminal event). 5) Joint general frailty models in
     the context of the joint modelling for recurrent events with terminal
     event data with two independent frailty terms.  6) Joint Nested
     frailty models in the context of the joint modelling for recurrent
@@ -95,33 +100,32 @@ Description: The following several classes of frailty models using a
     effects in Cox, shared and joint frailty models (1-5). The package
     includes concordance measures for Cox proportional hazards models and
     for shared frailty models.  14) Competing Joint Frailty Model: A
-    single type of recurrent event and two terminal events.  15) functions 
+    single type of recurrent event and two terminal events.  15) Functions 
     to compute power and sample size for four Gamma-frailty-based designs: 
     Shared Frailty Models, Nested Frailty Models, Joint Frailty Models, and 
     General Joint Frailty Models. Each design includes two primary functions: a 
     power function, which computes power given a specified sample size; 
     and a sample size function, which computes the required sample size to achieve 
-    a specified power. 16) Weibull Illness-Death model with or without shared frailty
+    a specified power. Power and sample size calculations are also available for bivariate
+    joint survival models with shared gamma frailty. Dynamic predictions
+    and predictive accuracy assessment using EPOCE are provided for
+    bivariate joint survival models with gamma or log-normal frailty.
+    16) Weibull Illness-Death model with or without shared frailty
     between transitions. Left-truncated and right-censored data are allowed. 
     17) Weibull Competing risks model with or without shared frailty between the 
     transitions. Left-truncated and right-censored data are allowed. Moreover, the package can be used with its shiny
     application, in a local mode or by following the link below.
 License: GPL (>= 2.0)
-URL:
-    https://github.com/vrondeau/frailtypack,
-    https://frailtypack-pkg.shinyapps.io/shiny_frailtypack/
+URL: https://github.com/vrondeau/frailtypack,
+        https://frailtypack-pkg.shinyapps.io/shiny_frailtypack/
 BugReports: https://github.com/vrondeau/frailtypack/issues
 Depends: boot, doBy, MASS, R (>= 3.5.0), survC1, survival
 Imports: graphics, matrixcalc, nlme, rootSolve, shiny, splines,
-        statmod, stats, utils, dplyr, marqLevAlg, tidyr,
-Suggests: 
-    knitr,
-    timereg,
-    rmarkdown,
-    testthat (>= 3.0.0)
+        statmod, stats, utils, dplyr, marqLevAlg, tidyr
+Suggests: knitr, timereg, rmarkdown, testthat (>= 3.0.0)
 VignetteBuilder: knitr
 Encoding: UTF-8
 LazyLoad: no
 NeedsCompilation: yes
-Config/roxygen2/version: 8.1.0
+Config/roxygen2/version: 8.1.1
 Config/testthat/edition: 3

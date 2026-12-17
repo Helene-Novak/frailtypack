@@ -7,7 +7,12 @@
 #' 
 #' 
 #' @aliases plot.jointPenal lines.jointPenal
-#' @aliases plot.jointPenal lines.jointPenal
+#' 
+#' @details
+#' For bivariate joint survival models fitted with
+#' biv_surv = TRUE, the non-terminal event curve corresponds
+#' to the first non-terminal event rather than to recurrent events.
+#' 
 #' @usage
 #' 
 #' \method{plot}{jointPenal}(x, event = "Both", type.plot = "Hazard", conf.bands
@@ -15,8 +20,12 @@
 #' Xlab = "Time", Ylab = "Hazard function", ...)
 #' @param x A joint model, i.e. an object of class \code{frailtyPenal} for
 #' Joint frailty model (output from calling \code{frailtyPenal} function).
-#' @param event a character string specifying the type of curve. Possible value
-#' are "Terminal", "Recurrent", or "Both". The default is "Both".
+#' @param event  A character string specifying the type of curve.
+#' For standard joint frailty models, possible values are
+#' "Terminal", "Recurrent" or "Both".
+#' For bivariate joint survival models, possible values are
+#' "Terminal", "Non-terminal" or "Both".
+#' The default is "Both". Partial matching is allowed.
 #' @param type.plot a character string specifying the type of curve. Possible
 #' value are "Hazard", or "Survival". The default is "Hazard". Only the first
 #' letters are required, e.g "Haz", "Su"
@@ -71,9 +80,23 @@
   {
     oldpar <- par(no.readonly = TRUE) 
 	  on.exit(par(oldpar))
-    event.type <- charmatch(event, c("Both", "Recurrent", "Terminal"), nomatch = 0)
-    if (event.type == 0) {
-      stop("event must be 'Both', 'Recurrent' or 'Terminal'")
+	  
+	  # !> ajout biv_surv 12/2026 Hélène
+	  is.biv_surv <- isTRUE(x$biv_surv)
+	  first.event.label <- if (is.biv_surv) {
+	    "non-terminal event"
+	  } else {
+	    "recurrent event"
+	  }
+
+    event.names <- if (is.biv_surv) {
+      c("Both", "Non-terminal", "Terminal")
+    } else {
+      c("Both", "Recurrent", "Terminal")
+    }
+    event.type <- charmatch(event,event.names, nomatch = 0)
+    if (is.na(event.type) || event.type == 0L) {
+      stop(paste("event must be one of",paste(event.names, collapse = ", ")))
     }
     
     plot.type <- charmatch(type.plot, c("Hazard", "Survival"), nomatch = 0)
@@ -243,8 +266,8 @@
           }
         }
       }
-      if (x$n.strat > 1) legend(pos.legend, c(paste("recurrent event strata =",1:x$n.strat),"terminal event"), lty=1, col=color+(0:x$n.strat), xjust=1, cex=cex.legend, ...)
-      else legend(pos.legend, c("recurrent event","terminal event"), lty=1, col=c(color,color+x$n.strat), xjust=1, cex=cex.legend, ...)
+      if (x$n.strat > 1) legend(pos.legend, c(paste(first.event.label, "strata =",1:x$n.strat),"terminal event"), lty=1, col=color+(0:x$n.strat), xjust=1, cex=cex.legend, ...) # !> ajout biv_surv 12/2026 Hélène
+      else legend(pos.legend, c(first.event.label,"terminal event"), lty=1, col=c(color,color+x$n.strat), xjust=1, cex=cex.legend, ...) # !> ajout biv_surv 12/2026 Hélène
     }
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     
@@ -355,8 +378,8 @@
           }
         }
       }
-      if (x$n.strat > 1) legend(pos.legend, paste("recurrent event strata =",1:x$n.strat), lty=1, col=color+(1:x$n.strat-1), xjust=1, cex=cex.legend, ...)
-      else legend(pos.legend, c("recurrent event"), lty=1, col=color, xjust=1, cex=cex.legend, ...)
+      if (x$n.strat > 1) legend(pos.legend, paste(first.event.label, "strata =",1:x$n.strat), lty=1, col=color+(1:x$n.strat-1), xjust=1, cex=cex.legend, ...)# !> ajout biv_surv 12/2026 Hélène
+      else legend(pos.legend, c(first.event.label), lty=1, col=color, xjust=1, cex=cex.legend, ...)# !> ajout biv_surv 12/2026 Hélène
     }
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     

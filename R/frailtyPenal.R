@@ -126,6 +126,48 @@
 #' approach for nested case-control design, in which risk set sampling is
 #' performed based on a single outcome (Jazic et al., \emph{Submitted}).
 #'
+#' \bold{Bivariate Joint Survival Model with Shared Frailty}
+#'
+#' Fit a bivariate joint survival model for a first non-terminal event and a
+#' terminal event using a shared frailty. The model jointly accounts
+#' for the two event processes and their dependence through an individual
+#' shared frailty term. Each subject can experience at most one non-terminal
+#' event and at most one terminal event.
+#'
+#' For the \eqn{i^{th}} subject \eqn{(i=1,...,G)}, the hazard functions
+#' for the first non-terminal event \eqn{h_i(t)} and the terminal event
+#' \eqn{\lambda_i(t)} are defined as:
+#'
+#' \deqn{\left\{
+#' \begin{array}{ll}
+#' h_i(t|\omega_i)=\omega_i h_0(t)\exp(\bold{\beta_1^{'}Z_i(t)}) & \mbox{(Non-terminal event)} \\
+#' \lambda_i(t|\omega_i)=\omega_i\lambda_0(t)\exp(\bold{\beta_2^{'}Z_i(t)}) & \mbox{(Terminal event)}
+#' \end{array}
+#' \right.}
+#'
+#' where \eqn{h_0(t)} and \eqn{\lambda_0(t)} are the baseline hazard
+#' functions for the non-terminal and terminal events, respectively.
+#' The vectors \eqn{\bold{\beta_1}} and \eqn{\bold{\beta_2}} represent
+#' the corresponding regression coefficients, and \eqn{\bold{Z_i(t)}}
+#' denotes the covariate vector. Different covariates may be included
+#' for the two event processes.
+#'
+#' The shared frailty terms are independent and identically distributed:
+#'
+#' \deqn{\omega_i\sim\Gamma\left(\frac{1}{\theta},\frac{1}{\theta}\right)}
+#'
+#' with \eqn{E(\omega_i)=1} and \eqn{Var(\omega_i)=\theta}.
+#'
+#' Unlike the joint frailty model for recurrent events, this model
+#' considers only the first non-terminal event. Subjects are no longer
+#' at risk for additional non-terminal events after the first occurrence.
+#' The terminal event is modelled jointly with the non-terminal event.
+#'
+#' The shared gamma frailty is integrated out analytically in the
+#' likelihood function, without Gauss-Laguerre quadrature approximation.
+#' For log-normal frailty, numerical integration is performed using
+#' Gauss-Hermite quadrature.
+#'
 #' \bold{General Joint Frailty model}
 #'
 #' Fit a general joint frailty model for recurrent
@@ -440,6 +482,11 @@
 #' \preformatted{frailtyPenal(Surv(time,event)~cluster(group)+var1+var2+
 #' var3+terminal(death), formula.terminalEvent=~ var1+var4, data, \dots)}
 #'
+#' for a bivariate joint survival model with shared frailty
+#' \preformatted{frailtyPenal(Surv(time,event)~cluster(group)+var1+var2+
+#' terminal(death), formula.terminalEvent=~var1+var4, data, Alpha = "None",
+#' biv_surv=TRUE, \dots)}
+#'
 #' for a joint model for clustered data
 #' \preformatted{frailtyPenal(Surv(time,event)~cluster(group)+num.id(group2)+
 #' var1+var2+var3+terminal(death), formula.terminalEvent=~var1+var4, data,
@@ -500,6 +547,17 @@
 #' \eqn{\alpha} associated in the death hazard function are initialized to 1.
 #' Then, it fits a joint frailty model.
 #'
+#' In case of a bivariate joint survival model (\code{biv_surv = TRUE}),
+#' the splines and regression coefficients are initialized to 0.5.
+#' The program fits an adjusted Cox model to obtain new initial values
+#' for the regression and spline coefficients. The variance of the
+#' shared frailty term \eqn{\theta} is initialized to 1, while
+#' the association parameter \eqn{\alpha} is fixed at 1 and is not
+#' estimated. The bivariate joint survival model is then fitted using
+#' an analytically integrated likelihood for shared gamma frailty,
+#' or numerical integration based on Gauss-Hermite quadrature
+#' for shared log-normal frailty.
+#'
 #' In case of a general joint frailty model we need to initialize the
 #' \code{jointGeneral} logical value to \code{TRUE}.
 #'
@@ -542,7 +600,7 @@
 #' "Splines", nb.int, RandDist = "Gamma", nb.gh, nb.gl, betaknots = 1, betaorder = 3,
 #' initialize = TRUE, init.B, init.Theta, init.Alpha, Alpha, init.hazard.weib, init.Ksi,
 #' Ksi, init.Eta, LIMparam = 1e-3, LIMlogl = 1e-3, LIMderiv = 1e-3, print.times =
-#' TRUE)
+#' TRUE, biv_surv = FALSE)
 #' @param formula a formula object, with the response on the left of a
 #' \eqn{\sim} operator, and the terms on the right. The response must be a
 #' survival object as returned by the 'Surv' function like in survival package.
@@ -659,7 +717,29 @@
 #' gradient (see Details), \eqn{10^{-3}} by default.
 #' @param print.times a logical parameter to print iteration process. Default
 #' is TRUE.
-
+#' @param biv_surv Logical value indicating whether a bivariate joint survival
+#' model with shared frailty is fitted. If \code{TRUE}, each subject can
+#' experience at most one non-terminal event. Follow-up for the non-terminal
+#' event stops at its occurrence, while subjects without a non-terminal event
+#' remain at risk until the terminal event or censoring. Follow-up for the
+#' terminal event is unchanged.
+#' 
+#' When \code{RandDist = "Gamma"}, the likelihood is evaluated analytically,
+#' without Gauss-Laguerre quadrature over the shared frailty. Therefore,
+#' the argument \code{nb.gl} must not be specified.
+#'
+#' When \code{RandDist = "LogN"}, the likelihood is evaluated numerically
+#' using Gauss-Hermite quadrature over the shared log-normal frailty.
+#' The number of quadrature nodes is controlled by \code{nb.gh}.
+#'
+#' For this model, \code{Alpha} must be set to \code{"None"}.
+#' The gap-time and calendar-time formulations are equivalent because each
+#' subject can experience at most one non-terminal event and follow-up for
+#' the non-terminal event stops at its occurrence.
+#'
+#' An error is returned if more than one non-terminal event is observed for
+#' a subject. The default is \code{FALSE}.
+#' 
 
 #' @return
 #'
@@ -786,6 +866,14 @@
 #' times of death)} \item{alpha_p.value}{p-value of the Wald test for the
 #' estimated \eqn{\alpha}.} \item{ncc}{Logical value whether nested
 #' case-control design with weights was used for the joint model.}
+#' \item{\code{biv_surv}}{Logical indicator specifying whether the
+#' bivariate joint survival model is fitted (\code{TRUE}) or not (\code{FALSE}).}
+#' \item{\code{n.recurrent.rows.original}}{Number of recurrent-event
+#' data rows before restricting the data to the first non-terminal
+#' event when \code{biv_surv = TRUE}.}
+#' \item{\code{n.recurrent.rows.used}}{Number of recurrent-event
+#' data rows retained for estimation after restricting the data
+#' to the first non-terminal event when \code{biv_surv = TRUE}.}
 #'
 #' The following components are specific to \bold{nested} models.
 #'
@@ -833,7 +921,7 @@
 #' by 10 or 5 until it converges.
 #' @seealso \code{\link{SurvIC}}, \code{\link{cluster}},
 #' \code{\link{subcluster}}, \code{\link{terminal}}, \code{\link{num.id}},
-#' \code{\link{timedep}}
+#' \code{\link{timedep}}, \code{\link{epoce}}, \code{\link{Diffepoce}}
 #' @references I. Jazic, S. Haneuse, B. French, G. MacGrogan, and V. Rondeau.
 #' Design and analysis of nested case-control studies for recurrent events
 #' subject to a terminal event. \emph{Submitted}.
@@ -1007,6 +1095,38 @@
 #'   kappa = c(1.e+10, 1.e+10), Alpha = "None"
 #' )
 #'
+#' ### --- Bivariate Joint Survival model (first readmission and death) ---###
+#'
+#' library("dplyr")
+#' data(readmission)
+#' #-- First readmission per patient
+#' first_event <- readmission %>%
+#'   filter(event == 1) %>%
+#'   slice_min(t.stop, by = id, n = 1, with_ties = FALSE) %>%
+#'   mutate(t.start = 0, event = 1)
+#' #-- Last observation per patient
+#' terminal_obs <- readmission %>%
+#'   slice_max(t.stop, by = id, n = 1, with_ties = FALSE) %>%
+#'   mutate(event = 0) %>%
+#'   left_join(
+#'     first_event %>% dplyr::select(id, first_event_time = t.stop),
+#'     by = "id"
+#'   ) %>%
+#'   mutate(t.start = coalesce(first_event_time, 0)) %>%
+#'   dplyr::select(-first_event_time)
+#' #-- Combine observations and calculate interval durations
+#' readmission_first <- bind_rows(first_event, terminal_obs) %>%
+#'   arrange(id, t.start, t.stop) %>%
+#'   mutate(time = t.stop - t.start)
+#'
+#' modJoint.biv <- frailtyPenal(
+#'   Surv(t.start, t.stop, event) ~ cluster(id) +
+#'     sex + dukes + charlson + terminal(death),
+#'   formula.terminalEvent = ~ sex + dukes + charlson,
+#'   data = readmission_first, n.knots = 8,
+#'   kappa = c(100, 100), recurrentAG = TRUE,
+#'   hazard = "Splines", biv_surv = TRUE, Alpha = "None"
+#' )
 #'
 #' ### --- General Joint model (recurrent and terminal events)
 #' ### --- with 2 covariates ---###
@@ -1071,9 +1191,10 @@
 #' }
 #'
 "frailtyPenal" <-
+  # !> ajout biv_surv 12/2026 Hélène
   function(formula, formula.terminalEvent, data, recurrentAG = FALSE, cross.validation = FALSE, jointGeneral, n.knots, kappa, maxit = 300,
            hazard = "Splines", nb.int, RandDist = "Gamma", nb.gh, nb.gl, betaknots = 1, betaorder = 3, initialize = TRUE, init.B, init.Theta, init.Alpha, Alpha, init.hazard.weib, init.Ksi, Ksi, init.Eta,
-           LIMparam = 1e-3, LIMlogl = 1e-3, LIMderiv = 1e-3, print.times = TRUE) {
+           LIMparam = 1e-3, LIMlogl = 1e-3, LIMderiv = 1e-3, print.times = TRUE, biv_surv = FALSE) {
     # Ajout de la fonction minmin issue de print.survfit, permettant de calculer la mediane
     minmin <- function(y, x) {
       tolerance <- .Machine$double.eps^.5 # same as used in all.equal()
@@ -1101,10 +1222,25 @@
       joint <- FALSE
     }
     if ((!missing(Alpha) | !missing(init.Alpha)) & !joint) stop("init.Alpha and Alpha parameters belong to joint frailty model")
-
+    
+    #!> ajout avertissement biv_surv 12/2026 Hélène
+    if (!is.logical(biv_surv) ||
+        length(biv_surv) != 1L ||
+        is.na(biv_surv)) {
+      stop("'biv_surv' must be TRUE or FALSE", call. = FALSE)
+    }
+    if (biv_surv && !joint) {
+      stop(
+        "'biv_surv = TRUE' is only available for joint frailty models",
+        call. = FALSE
+      )
+    }
+    #!> fin modif biv_surv
+    
     # ad 15/02/12 :add Audrey
     m2 <- match.call()
-    m2$formula <- m2$formula.terminalEvent <- m2$recurrentAG <- m2$cross.validation <- m2$n.knots <- m2$kappa <- m2$maxit <- m2$hazard <- m2$nb.int <- m2$RandDist <- m2$betaorder <- m2$betaknots <- m2$init.B <- m2$LIMparam <- m2$LIMlogl <- m2$LIMderiv <- m2$print.times <- m2$init.hazard.weib <- m2$init.Theta <- m2$init.Alpha <- m2$Alpha <- m2$init.Ksi <- m2$Ksi <- m2$init.Eta <- m2$Eta <- m2$initialize <- m2$nb.gh <- m2$nb.gl <- m2$... <- NULL
+    #!> biv_surv 12/2026 Hélène
+    m2$formula <- m2$formula.terminalEvent <- m2$recurrentAG <- m2$biv_surv <- m2$cross.validation <- m2$n.knots <- m2$kappa <- m2$maxit <- m2$hazard <- m2$nb.int <- m2$RandDist <- m2$betaorder <- m2$betaknots <- m2$init.B <- m2$LIMparam <- m2$LIMlogl <- m2$LIMderiv <- m2$print.times <- m2$init.hazard.weib <- m2$init.Theta <- m2$init.Alpha <- m2$Alpha <- m2$init.Ksi <- m2$Ksi <- m2$init.Eta <- m2$Eta <- m2$initialize <- m2$nb.gh <- m2$nb.gl <- m2$... <- NULL
     Names.data <- m2$data
 
     #### Betaknots et betaorder ####
@@ -1206,6 +1342,16 @@
       }
     }
 
+    #!> modification biv_surv : pas de Gauss Hermite pour loi Gamma 12/2026 Hélène
+    if (biv_surv && RandDist == "Gamma" && !missing(nb.gh)) {
+      stop(
+        "For biv_surv = TRUE with RandDist = 'Gamma', ",
+        "frailty integration is analytical; ",
+        "'nb.gh' must not be specified.",
+        call. = FALSE
+      )
+    }
+    
     # ad Julien pour nb.gh et nb.gl
     if (missing(nb.gh)) {
       if (typeof == 0) {
@@ -1215,6 +1361,22 @@
       }
     }
     if (!(nb.gh %in% c(5, 7, 9, 12, 15, 20, 32, 50))) stop("nb.gh must be chosen among 5,7,9,12,15,20,32 and 50")
+    
+    #!> modification biv_surv : pas de Gauss-Laguerre 12/2026 Hélène
+    if (biv_surv  && RandDist == "Gamma" && !missing(nb.gl)) {
+      stop(
+        "In the Bivariate Joint Survival Model with Shared Gamma Frailty, ",
+        "frailty integration is analytical; 'nb.gl' must not be specified."
+      )
+    }
+    if (biv_surv && RandDist == "LogN" && !missing(nb.gl)) { 
+      stop(
+        "For biv_surv = TRUE with RandDist = 'LogN', ",
+        "use 'nb.gh' for Gauss-Hermite quadrature, not 'nb.gl'.",
+        call. = FALSE
+      )
+    }
+    #!> fin modification biv_surv
     if (missing(nb.gl)) {
       if (typeof == 0) {
         nb.gl <- 20
@@ -1258,8 +1420,9 @@
     call <- match.call()
 
     m <- match.call(expand.dots = FALSE) # recupere l'instruction de l'utilisateur
-
-    m$formula.terminalEvent <- m$n.knots <- m$recurrentAG <- m$cross.validation <- m$jointGeneral <- m$kappa <- m$maxit <- m$hazard <- m$nb.int <- m$RandDist <- m$betaorder <- m$betaknots <- m$init.B <- m$LIMparam <- m$LIMlogl <- m$LIMderiv <- m$print.times <- m$init.hazard.weib <- m$init.Theta <- m$init.Alpha <- m$Alpha <- m$init.Ksi <- m$Ksi <- m$init.Eta <- m$Eta <- m$initialize <- m$nb.gh <- m$nb.gl <- m$... <- NULL
+    
+    #!> ajout biv_surv 12/2026 Hélène
+    m$formula.terminalEvent <- m$n.knots <- m$recurrentAG <- m$biv_surv <- m$cross.validation <- m$jointGeneral <- m$kappa <- m$maxit <- m$hazard <- m$nb.int <- m$RandDist <- m$betaorder <- m$betaknots <- m$init.B <- m$LIMparam <- m$LIMlogl <- m$LIMderiv <- m$print.times <- m$init.hazard.weib <- m$init.Theta <- m$init.Alpha <- m$Alpha <- m$init.Ksi <- m$Ksi <- m$init.Eta <- m$Eta <- m$initialize <- m$nb.gh <- m$nb.gl <- m$... <- NULL
     special <- c("strata", "cluster", "subcluster", "terminal", "num.id", "timedep", "wts") # wts for weights (ncc design) ncc - nested case-control
 
     Terms <- if (missing(data)) {
@@ -1448,9 +1611,51 @@
       joint.clust <- 0
       if (!joint) stop("num.id function can only be used with joint models")
     }
+   
     if (jointGeneral == TRUE) joint.clust <- 2
     if (joint & length(subcluster)) joint.clust <- 3
-
+    
+    #!> ajout verif biv_surv uniquement pour JFM 12/2026 Hélène
+    if (biv_surv && joint.clust != 1) {
+      stop(
+        paste0(
+          "'biv_surv = TRUE' is currently implemented only for ",
+          "the standard joint frailty model with one subject per cluster(). ",
+          "Do not use num.id(), jointGeneral = TRUE or subcluster()."
+        ),
+        call. = FALSE
+      )
+    }
+    # Pas de censure par intervalle dans cette première implémentation.
+    if (biv_surv && intcens) {
+      stop(
+        "'biv_surv = TRUE' is not implemented for interval-censored non-terminal events",
+        call. = FALSE
+      )
+    }
+    # Pas de modèle conjoint de survie bivarié à fragilité si alpha est estimé !
+    if (biv_surv && ((!missing(Alpha) && !identical(Alpha, "None")) ||
+                      !missing(init.Alpha))) {
+      stop(paste0("'biv_surv = TRUE' requires alpha to be fixed at 1. ",
+                  "Use Alpha = 'None' and do not specify init.Alpha."),
+        call. = FALSE
+      )
+    }
+    #!> ajout verif Alpha explicite biv_surv 12/2026 Hélène
+    if (biv_surv &&
+        (missing(Alpha) ||
+         !identical(Alpha, "None") ||
+         !missing(init.Alpha))) {
+      
+      stop(
+        "'biv_surv = TRUE' requires Alpha = 'None' ",
+        "to fix the shared frailty exponent at 1. ",
+        "Do not specify init.Alpha.",
+        call. = FALSE
+      )
+    }
+    #!> fin ajout biv_surv
+    
     subcluster <- attr(Terms, "specials")$subcluster # nbre de var qui sont en fonction de subcluster()
 
     if (length(subcluster)) {
@@ -2319,9 +2524,9 @@
       m2 <- match.call(expand.dots = FALSE)
       ## AD: modified 20 06 2011, for no covariates on terminal event part
       if (missing(formula.terminalEvent)) {
-        m2$n.knots <- m2$recurrentAG <- m2$cross.validation <- m2$kappa <- m2$maxit <- m2$hazard <- m2$nb.int <- m2$RandDist <- m2$betaorder <- m2$betaknots <- m2$init.B <- m2$init.hazard.weib <- m2$LIMparam <- m2$LIMlogl <- m2$LIMderiv <- m2$print.times <- m2$init.Theta <- m2$init.Alpha <- m2$Alpha <- m2$init.Ksi <- m2$Ksi <- m2$init.Eta <- m2$Eta <- m2$initialize <- m2$nb.gh <- m2$nb.gl <- m2$... <- NULL
+        m2$n.knots <- m2$recurrentAG <- m2$biv_surv <- m2$cross.validation <- m2$kappa <- m2$maxit <- m2$hazard <- m2$nb.int <- m2$RandDist <- m2$betaorder <- m2$betaknots <- m2$init.B <- m2$init.hazard.weib <- m2$LIMparam <- m2$LIMlogl <- m2$LIMderiv <- m2$print.times <- m2$init.Theta <- m2$init.Alpha <- m2$Alpha <- m2$init.Ksi <- m2$Ksi <- m2$init.Eta <- m2$Eta <- m2$initialize <- m2$nb.gh <- m2$nb.gl <- m2$... <- NULL #!> ajout biv_surv 12/2026 Hélène
       } else {
-        m2$formula.terminalEvent <- m2$n.knots <- m2$recurrentAG <- m2$cross.validation <- m2$jointGeneral <- m2$kappa <- m2$maxit <- m2$hazard <- m2$nb.int <- m2$RandDist <- m2$betaorder <- m2$betaknots <- m2$init.B <- m2$init.hazard.weib <- m2$LIMparam <- m2$LIMlogl <- m2$LIMderiv <- m2$print.times <- m2$init.Theta <- m2$init.Alpha <- m2$Alpha <- m2$init.Ksi <- m2$Ksi <- m2$init.Eta <- m2$Eta <- m2$initialize <- m2$nb.gh <- m2$nb.gl <- m2$... <- NULL
+        m2$formula.terminalEvent <- m2$n.knots <- m2$recurrentAG <- m2$biv_surv <- m2$cross.validation <- m2$jointGeneral <- m2$kappa <- m2$maxit <- m2$hazard <- m2$nb.int <- m2$RandDist <- m2$betaorder <- m2$betaknots <- m2$init.B <- m2$init.hazard.weib <- m2$LIMparam <- m2$LIMlogl <- m2$LIMderiv <- m2$print.times <- m2$init.Theta <- m2$init.Alpha <- m2$Alpha <- m2$init.Ksi <- m2$Ksi <- m2$init.Eta <- m2$Eta <- m2$initialize <- m2$nb.gh <- m2$nb.gl <- m2$... <- NULL #!> ajout biv_surv 12/2026 Hélène
       }
 
       m2$formula <- Terms2
@@ -2501,7 +2706,123 @@
         noVar2 <- 1
         vardc <- 0
       }
-      if ((classofY == "SurvIC") & (joint.clust == 1 || joint.clust == 2) & (recurrentAG <- FALSE)) cluster <- aggregate(cluster, by = list(cluster), FUN = function(x) x[1])[, 2]
+      
+      #!> ajout biv_surv 12/2026 Hélène 
+      # Lorsque biv_surv = TRUE :
+      #
+      #   - chaque patient doit avoir au plus un événement non terminal ;
+      #   - s'il n'a aucun événement non terminal, son suivi non terminal va
+      #     jusqu'au décès ou à la censure ;
+      #   - s'il a un événement non terminal, son suivi non terminal s'arrête
+      #     exactement au temps de cet événement ;
+      #   - le suivi du processus terminal reste inchangé et continue jusqu'au
+      #     décès ou à la censure.
+      #
+      # IMPORTANT :
+      # Ce bloc est placé APRES la construction des informations terminales
+      # (tt1.death, terminalEvent, vardc, etc.) afin de ne modifier que le
+      # processus non terminal.
+      # ============================================================================
+      
+      # Nombre de lignes du processus non terminal avant modification
+      n.recurrent.rows.original <- length(cens)
+      
+      # Warning si biv_surv=FALSE et 1 evt Non terminal par patient
+      if (joint.clust == 1L && !biv_surv && !intcens) {
+      
+        event.count.by.patient <- tapply(as.integer(cens == 1), cluster, sum)# Nombre d'événements non terminaux par patient
+        
+        # Tous les patients ont au plus un événement non terminal
+        if (length(event.count.by.patient) > 0L &&
+            all(event.count.by.patient <= 1L) &&
+            any(event.count.by.patient == 1L)) {
+          
+          warning(
+            "WARNING: At most one non-terminal event per subject was observed. ",
+            "If the non-terminal event is non-recurrent by design, ",
+            "consider using 'biv_surv = TRUE' to fit a bivariate joint survival model ",
+            "instead of a joint frailty model for recurrent events.",
+            call. = FALSE
+          )
+        }
+      }
+      
+      
+      if (biv_surv) {
+        
+        event.count.by.patient <- tapply(as.integer(cens == 1),cluster,sum) # Nombre d'événements non terminaux observés pour chaque patient
+        
+        if (any(event.count.by.patient > 1L)) { #1evt non terminal au plus par patient !
+          bad.cluster <- names(event.count.by.patient[event.count.by.patient > 1L])
+          bad.count <- event.count.by.patient[event.count.by.patient > 1L]
+          bad.message <- paste0(bad.cluster," (",as.integer(bad.count)," events)")
+          stop(
+            paste0(
+              "biv_surv = TRUE requires at most one observed ",
+              "non-terminal event per subject.\n",
+              "Subject(s) with more than one non-terminal event: ",
+              paste(bad.message, collapse = ", "),
+              ".\n",
+              "Please check the data or use biv_surv = FALSE ",
+              "for a recurrent-event joint frailty model."
+            ),
+            call. = FALSE
+          )
+        }
+        
+        # --------------------------------------------------------------------------
+        # Selection des intervalles à garder (dans la partie NON TERMINALE de la vraisemblance)
+        #
+        # Patient sans événement : toutes ses lignes sont conservées jusqu'à T*i.
+        # Patient avec un événement : On supprime les lignes après l'événement non terminal
+        # --------------------------------------------------------------------------
+        
+        keep.composite <- rep(TRUE, length(cens))
+        patient.rows <- split(seq_along(cens),cluster)
+        
+        for (idx in patient.rows) {
+          
+          event.position <- which(cens[idx] == 1)
+          
+          # Aucun événement : le patient reste à risque jusqu'à décès/censure.
+          if (length(event.position) == 0L) { next }
+          
+          # Exactement un événement
+          first.event.position <- event.position[1L]
+          
+          # Suppression des intervalles après l'événement
+          if (first.event.position < length(idx)) {
+            
+            post.event.rows <- idx[
+              seq.int(from = first.event.position + 1L,to = length(idx))
+            ]
+            
+            keep.composite[post.event.rows] <- FALSE
+          }
+        }
+        
+        # --------------------------------------------------------------------------
+        # Application de la supression pour le processus non terminal.
+        # --------------------------------------------------------------------------
+        tt0 <- tt0[keep.composite]
+        tt1 <- tt1[keep.composite]
+        ttU <- ttU[keep.composite]
+        
+        cens <- cens[keep.composite]
+        cluster <- cluster[keep.composite]
+        strats <- strats[keep.composite]
+        
+        var <- var[keep.composite, , drop = FALSE] # Matrice des covariables du processus non terminal
+        
+        ordre <- ordre[keep.composite] # Conserver la correspondance avec l'ordre initial des observations
+        
+        n <- length(cens) # Nouveau nombre d'intervalles transmis au Fortran
+      }
+      n.recurrent.rows.used <- length(cens) # Pour faciliter les contrôles après estimation
+      #!> fin ajout biv_surv
+      
+      
+      if ((classofY == "SurvIC") & (joint.clust == 1 || joint.clust == 2) & (recurrentAG == FALSE)) cluster <- aggregate(cluster, by = list(cluster), FUN = function(x) x[1])[, 2] # !> ajout correction : recurrentAG <- FALSE
       # 	cluster <- aggregate(cluster,by=list(cluster),FUN=function(x) x[1])[,2]
       nvarRec <- nvar
       if (!missing(formula.terminalEvent)) {
@@ -2741,7 +3062,7 @@
         linearpredG = as.double(rep(0, lignedc0)),
         joint.clust = as.integer(joint.clust),
         as.integer(intcens),
-        as.integer(indices),
+        as.integer(c(indices, biv_surv)),#!> donner l'info au fortran  ajout biv_surv 12/2026 Hélène
         # as.integer(indic_alpha),
         # as.integer(indic_xi),
         # censure par intervalle, indic_alpha
@@ -2966,6 +3287,11 @@
       fit$joint.clust <- ans$joint.clust
       fit$AG <- recurrentAG
       fit$intcens <- intcens # rajout
+      #!> début ajout biv_surv 12/2026 Hélène
+      fit$biv_surv <- biv_surv
+      fit$n.recurrent.rows.original <- n.recurrent.rows.original
+      fit$n.recurrent.rows.used <- n.recurrent.rows.used
+      #!> fin ajout biv_surv
 
       fit$indic_alpha <- indic_alpha
       if (joint.clust == 2) fit$indic_alpha <- 0
@@ -3812,7 +4138,7 @@
         linearpredG = as.double(rep(0, lignedc0 + 1)),
         typeJoint0 = as.integer(joint.clust),
         as.integer(intcens),
-        as.integer(indices),
+        as.integer(c(indices, 0L)),#!> ajout de l'info biv_surv plus haut donc ici on doit ajouter un espace vide, 12/2026 Hélène
         # as.integer(indic_alpha),
         # as.integer(indic_xi),
         as.double(ttU),

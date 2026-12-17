@@ -2064,7 +2064,7 @@
     character(len=100)::bar ! Pour la progressBar
     double precision,dimension(m*(m+3)/2)::fu,v1 !vnonpen
     double precision,dimension(m)::delta,b1,bh,vindiv ! last one IJ
-    double precision::da,dm,ga,tr
+    double precision::da,dm,ga,tr,rl_indiv !> ajout rl_indiv, correction de l'affichage de la vraisemblance 12/2026 Hélène
     double precision::GHG,step,eps,vw,fi,maxt, &
     z,rl1,th,ep
     external::fctnames,fctnamesindiv
@@ -2428,7 +2428,7 @@
     do sub=1,ng 
         !write(*,*) sub
         ! compute ONLY first derivatives of the individual contribution to the likelihood for subject sub 
-        call derivaJindiv(b,m,vindiv,rl,zero,sub,fctnamesindiv)
+        call derivaJindiv(b,m,vindiv,rl_indiv,zero,sub,fctnamesindiv) !> ajout rl_indiv, correction de l'affichage de la vraisemblance 12/2026 Hélène
         !write(*,*) "indiv deriv computed"
         ! add each term of the outer product to the appropriate slot (upper triangular matrix)
         do i=1,m

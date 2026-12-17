@@ -328,8 +328,10 @@ subroutine jointsurrogate(nsujet1,ng,ntrials1,maxiter,nst,nparamfrail,indice_a_e
     ! Gestion des kappas pour le jeux de donnees reelles
     ax1 = kappa0(1)    ! pour surrogate
     ax2 = kappa0(2)    ! pour true
+    k0_save = k0 !> ajout 12/2026 Hélène warning installation
+    k01_save = k0 !> ajout 12/2026 Hélène warning installation
     kapa= NomFichier(1)
-
+    
     ! Parametres associes au taux de kendall et au bootstrap
     method_int_kendal = Param_kendall_boot(1)
     N_MC_kendall = Param_kendall_boot(2)

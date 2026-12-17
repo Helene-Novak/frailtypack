@@ -5,9 +5,15 @@
 #' 
 #' 
 #' @usage survival(t, ObjFrailty)
-#' @param t time for survival function.
+#' @param t A numeric value or a numeric vector of finite times
+#' at which the baseline survival function is evaluated.
+#' Times must lie within the admissible range of the fitted model.
 #' @param ObjFrailty an object from the frailtypack fit.
-#' @return return the value of survival function in t.
+#' @return For a single time, a numeric vector containing the
+#' estimated baseline survival probabilities for the relevant
+#' strata and event types. For multiple times, a matrix with
+#' one row per supplied time, in the same order as t, and one
+#' column per corresponding stratum or event type.
 #' @export
 #' @examples
 #' 
@@ -23,10 +29,25 @@
 #' #-- calling survival
 #' survival(20,fit.shared)
 #' 
+#' # Evaluation at several time points
+#' survival(c(10, 15, 20), fit.shared)
+#' 
 #' }
 #' 
 #' 
 survival <- function(t,ObjFrailty){
+  # !> Vérification de l'argument t 12/2026 Hélène
+  if (!is.numeric(t) || length(t) == 0L ||
+      anyNA(t) || any(!is.finite(t))) {
+    stop("t must contain finite numeric values")
+  }
+  
+  # !> Permettre le calcul pour plusieurs temps 12/2026 Hélène
+  # Chaque appel interne conserve le calcul original pour un seul temps
+  if (length(t) > 1L) {
+    res <- lapply(t, function(tt) survival(tt, ObjFrailty))
+    return(do.call(rbind, res))
+  }
 
 	if (ObjFrailty$typeof == 0){
 
@@ -37,24 +58,54 @@ survival <- function(t,ObjFrailty){
 		res <- NULL
 		if(inherits(ObjFrailty, "jointPenal")){
 			nst <- ObjFrailty$n.strat + 1 # deces
-			if((ObjFrailty$xR[,1] > t) || ((max(ObjFrailty$xR[,1])+0.00001) < t)) stop(" Time exceeds the range allowed ")
+			#   avant :if((ObjFrailty$xR[,1] > t) || ((max(ObjFrailty$xR[,1])+0.00001) < t)) stop(" Time exceeds the range allowed ")
+			# !> correction comparer t à binf ou bsup au lieu de tous les points 12/2026 Hélène
+			if (t < min(ObjFrailty$xR[, 1]) ||
+			    t > max(ObjFrailty$xR[, 1]) + 0.00001) {
+			  stop("Time exceeds the range allowed")
+			}
+			
 			if(ObjFrailty$n.strat > 1){
 				for (i in 2:ObjFrailty$n.strat){
-					if((ObjFrailty$xR[,i] > t) || (max(ObjFrailty$xR[,i]+0.00001) < t)) stop(" Time exceeds the range allowed ")
-					b <- ObjFrailty$b[((i-1)*(nz+2)+1):(i*(nz+2))]
+					# avant : if((ObjFrailty$xR[,i] > t) || (max(ObjFrailty$xR[,i]+0.00001) < t)) stop(" Time exceeds the range allowed ")
+				  # !> correction comparer t à binf ou bsup au lieu de tous les points 12/2026 Hélène
+				  if (t < min(ObjFrailty$xR[, i]) ||
+				      t > max(ObjFrailty$xR[, i]) + 0.00001) {
+				    stop("Time exceeds the range allowed")
+				  }
+				  
+				  b <- ObjFrailty$b[((i-1)*(nz+2)+1):(i*(nz+2))]
 					the <- cbind(the,b*b)
 				}
 			}
-			if((ObjFrailty$xD > t) || (max(ObjFrailty$xD) < t)) stop(" Time exceeds the range allowed ")
+			# avant : if((ObjFrailty$xD > t) || (max(ObjFrailty$xD) < t)) stop(" Time exceeds the range allowed ")
+			# !> correction comparer t à binf ou bsup au lieu de tous les points 12/2026 Hélène
+			if (t < min(ObjFrailty$xD) ||
+			    t > max(ObjFrailty$xD)) {
+			  stop("Time exceeds the range allowed")
+			}
+			
 			b <- ObjFrailty$b[((nst-1)*(nz+2)+1):(nst*(nz+2))]
 			the <- cbind(the,b*b)
 		}else{
 			nst <- ObjFrailty$n.strat
-			if((ObjFrailty$x[,1] > t) || ((max(ObjFrailty$x[,1])+0.00001) < t)) stop(" Time exceeds the range allowed ")
+			# avant : if((ObjFrailty$x[,1] > t) || ((max(ObjFrailty$x[,1])+0.00001) < t)) stop(" Time exceeds the range allowed ")
+			# !> correction comparer t à binf ou bsup au lieu de tous les points 12/2026 Hélène
+			if (t < min(ObjFrailty$x[, 1]) ||
+			    t > max(ObjFrailty$x[, 1]) + 0.00001) {
+			  stop("Time exceeds the range allowed")
+			}
+			
 			if(ObjFrailty$n.strat > 1){
 				for (i in 2:ObjFrailty$n.strat){
-					if((ObjFrailty$x[,i] > t) || (max(ObjFrailty$x[,i]) < t)) stop(" Time exceeds the range allowed ")
-					b <- ObjFrailty$b[((i-1)*(nz+2)+1):(i*(nz+2))]
+					# avant : if((ObjFrailty$x[,i] > t) || (max(ObjFrailty$x[,i]) < t)) stop(" Time exceeds the range allowed ")
+				  # !> correction comparer t à binf ou bsup au lieu de tous les points 12/2026 Hélène
+				  if (t < min(ObjFrailty$x[, i]) ||
+				      t > max(ObjFrailty$x[, i])) {
+				    stop("Time exceeds the range allowed")
+				  }
+				  
+				  b <- ObjFrailty$b[((i-1)*(nz+2)+1):(i*(nz+2))]
 					the <- cbind(the,b*b)
 				}
 			}
@@ -74,8 +125,20 @@ survival <- function(t,ObjFrailty){
 			b <- ObjFrailty$b[1:m]
 			time <- ObjFrailty$time
 			timedc <- ObjFrailty$timedc
-			if((ObjFrailty$xR[,1] > t) || (max(ObjFrailty$xSuR[,1]) < t)) stop(" Time exceeds the range allowed ")
-			if((ObjFrailty$xD > t) || (max(ObjFrailty$xSuD) < t)) stop(" Time exceeds the range allowed ")
+			# if((ObjFrailty$xR[,1] > t) || (max(ObjFrailty$xSuR[,1]) < t)) stop(" Time exceeds the range allowed ")
+			# avant : !> correction comparer t à binf ou bsup au lieu de tous les points 12/2026 Hélène
+			if (t < min(ObjFrailty$xR[, 1]) ||
+			    t > max(ObjFrailty$xSuR[, 1])) {
+			  stop("Time exceeds the range allowed")
+			}
+			
+			# avant : if((ObjFrailty$xD > t) || (max(ObjFrailty$xSuD) < t)) stop(" Time exceeds the range allowed ")
+			# !> correction comparer t à binf ou bsup au lieu de tous les points 12/2026 Hélène
+			if (t < min(ObjFrailty$xD) ||
+			    t > max(ObjFrailty$xSuD)) {
+			  stop("Time exceeds the range allowed")
+			}
+			
 			out <- .Fortran(C_survivalj_cpm2,as.double(t),as.double(b),as.integer(nst+1),as.integer(ObjFrailty$nbintervR),
 			as.integer(ObjFrailty$nbintervDC),as.double(time),as.double(timedc),
 			survival=as.double(rep(0,nst+1)))#,PACKAGE = "frailtypack")
@@ -85,8 +148,21 @@ survival <- function(t,ObjFrailty){
 			m <- ObjFrailty$n.strat*ObjFrailty$nbintervR
 			b <- ObjFrailty$b[1:m]
 			time <- ObjFrailty$time
-			if((ObjFrailty$x[,1] > t) || ((max(ObjFrailty$xSu[,1])+0.00001) < t)) stop(" Time exceeds the range allowed ")
-			if((ObjFrailty$n.strat == 2) && ((ObjFrailty$x[,2] > t) || (max(ObjFrailty$xSu[,2]) < t))) stop(" Time exceeds the range allowed ")
+			# avant : if((ObjFrailty$x[,1] > t) || ((max(ObjFrailty$xSu[,1])+0.00001) < t)) stop(" Time exceeds the range allowed ")
+			# !> correction comparer t à binf ou bsup au lieu de tous les points 12/2026 Hélène
+			if (t < min(ObjFrailty$x[, 1]) ||
+			    t > max(ObjFrailty$xSu[, 1]) + 0.00001) {
+			  stop("Time exceeds the range allowed")
+			}
+			
+			# avant : if((ObjFrailty$n.strat == 2) && ((ObjFrailty$x[,2] > t) || (max(ObjFrailty$xSu[,2]) < t))) stop(" Time exceeds the range allowed ")
+			# !> correction comparer t à binf ou bsup au lieu de tous les points 12/2026 Hélène
+			if (ObjFrailty$n.strat == 2 &&
+			    (t < min(ObjFrailty$x[, 2]) ||
+			     t > max(ObjFrailty$xSu[, 2]))) {
+			  stop("Time exceeds the range allowed")
+			}
+			
 			out <- .Fortran(C_survival_cpm2,as.double(t),as.double(b),as.integer(nst),as.integer(ObjFrailty$nbintervR),
 			as.double(time),survival=as.double(rep(0,nst)))#,PACKAGE = "frailtypack")
 
@@ -98,7 +174,12 @@ survival <- function(t,ObjFrailty){
 
 
 	if (ObjFrailty$typeof == 2){
-		if(!t)stop(" Use only for time greater than 0")
+		# avant : if(!t)stop(" Use only for time greater than 0")
+	  # !> t non négatif et non nul; correction comparer t à binf ou bsup au lieu de tous les points 12/2026 Hélène
+	  if (t <= 0) {
+	    stop("Use only for time greater than 0")
+	  }
+	  
 		res <- NULL
 		sh1 <- ObjFrailty$shape.weib[1]
 		sc1 <- ObjFrailty$scale.weib[1]
@@ -106,21 +187,40 @@ survival <- function(t,ObjFrailty){
 		if(inherits(ObjFrailty, "jointPenal")){
 			if(ObjFrailty$n.strat > 1){
 				for (i in 2:ObjFrailty$n.strat){
-					if((ObjFrailty$xR[,i] > t) || (max(ObjFrailty$xSuR[,i]) < t)) stop(" Time exceeds the range allowed ")
-					sh1 <- ObjFrailty$shape.weib[i]
+					# avant : if((ObjFrailty$xR[,i] > t) || (max(ObjFrailty$xSuR[,i]) < t)) stop(" Time exceeds the range allowed ")
+				  # !> correction comparer t à binf ou bsup au lieu de tous les points 12/2026 Hélène
+				  if (t < min(ObjFrailty$xR[, i]) ||
+				      t > max(ObjFrailty$xSuR[, i])) {
+				    stop("Time exceeds the range allowed")
+				  }
+				  
+				  
+				  sh1 <- ObjFrailty$shape.weib[i]
 					sc1 <- ObjFrailty$scale.weib[i]
 					res <- c(res,exp(-(t/sc1)^sh1))
 				}
 			}
-		if((ObjFrailty$xD > t) || (max(ObjFrailty$xSuD) < t)) stop(" Time exceeds the range allowed ")
+		# avant : if((ObjFrailty$xD > t) || (max(ObjFrailty$xSuD) < t)) stop(" Time exceeds the range allowed ")
+		# !> correction comparer t à binf ou bsup au lieu de tous les points 12/2026 Hélène
+	  if (t < min(ObjFrailty$xD) ||
+	      t > max(ObjFrailty$xSuD)) {
+	    stop("Time exceeds the range allowed")
+	  }
+		  
 		sh1 <- ObjFrailty$shape.weib[ObjFrailty$n.strat+1]
 		sc1 <- ObjFrailty$scale.weib[ObjFrailty$n.strat+1]
 		res <- c(res,exp(-(t/sc1)^sh1))
 		}else{
 			if(ObjFrailty$n.strat > 1){
 				for (i in 2:ObjFrailty$n.strat){
-					if((ObjFrailty$x[,i] > t) || (max(ObjFrailty$xSu[,i]) < t)) stop(" Time exceeds the range allowed ")
-					sh1 <- ObjFrailty$shape.weib[i]
+					# if((ObjFrailty$x[,i] > t) || (max(ObjFrailty$xSu[,i]) < t)) stop(" Time exceeds the range allowed ")
+				  # !> correction comparer t à binf ou bsup au lieu de tous les points 12/2026 Hélène
+				  if (t < min(ObjFrailty$x[, i]) ||
+				      t > max(ObjFrailty$xSu[, i])) {
+				    stop("Time exceeds the range allowed")
+				  }
+				  
+				  sh1 <- ObjFrailty$shape.weib[i]
 					sc1 <- ObjFrailty$scale.weib[i]
 					res <- c(res,exp(-(t/sc1)^sh1))
 				}

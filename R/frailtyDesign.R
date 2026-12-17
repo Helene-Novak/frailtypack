@@ -119,7 +119,7 @@
 #'   betaR.H0 = 0, betaR.HA = log(0.75), betaD.H0 = 0, betaD.HA = log(0.85),
 #'   shapeR.W = 1, shapeD.W = 1, theta = 0.25, alpha = 1, ratio = 1,
 #'   samples.mc = 1e4, seed = 42, timescale = "gap",
-#'   statistic = "Wald", typeIerror = 0.05, test.type = "2-sided"
+#'   statistic = "Wald", typeIerror = 0.05, test.type = "2-sided", biv_surv = FALSE
 #' )
 #'
 #' # Compute sample size for a given power in a JFM
@@ -130,7 +130,7 @@
 #'   betaR.H0 = 0, betaR.HA = log(0.75), betaD.H0 = 0, betaD.HA = log(0.85),
 #'   shapeR.W = 1, shapeD.W = 1, theta = 0.25, alpha = 1, ratio = 1,
 #'   samples.mc = 1e4, seed = 42, timescale = "gap",
-#'   statistic = "Wald", typeIerror = 0.05, test.type = "2-sided"
+#'   statistic = "Wald", typeIerror = 0.05, test.type = "2-sided", biv_surv = FALSE
 #' )
 #'
 #' ######################################################
@@ -291,6 +291,16 @@
 #'  the shape parameter (Weibull) of the terminal-event baseline hazard function. Default is 1.
 #' @param alpha Only in JFM: numeric value, corresponding to the parameter \eqn{\alpha}
 #' that modulates the association between recurrent and terminal events. Default is 1.
+#' @param biv_surv Logical value, available in JFM.power() and JFM.ssize(). Default is FALSE.
+#' If TRUE, power or sample size is calculated for a bivariate
+#' joint survival frailty model with one non-terminal event and one terminal event.
+#' The shared Gamma frailty has variance theta.
+#' The association parameter alpha is fixed at 1 and is not estimated.
+#' The non-terminal process stops at the first non-terminal event, terminal event, or censoring.
+#' The terminal process continues until death or censoring, including after a non-terminal event.
+#' Only Weibull baseline hazards and two-sided Wald tests are currently implemented for biv_surv = TRUE.
+#' When biv_surv = TRUE, ni is internally set to 1, ni.type is set to "max", and timescale is set to "gap".
+#' Gap and calendar times are equivalent for the first non-terminal event measured from a common time origin.
 #'
 #' @details{
 #' See Dinart et al. (2024) for the original article. We present here the case
@@ -369,6 +379,18 @@
 #' (i.e. \eqn{H_0 : \beta_R=0 \text{ and } \beta_D=0}), hence:
 #' \eqn{C\times \Omega = \begin{pmatrix}1 & 0 & 0 & 0 & 0 & 0 \\ 0 & 1 & 0 & 0 & 0 & 0 \end{pmatrix}
 #' \times (\beta_R, \beta_D, r_0(.), h_0(.), \theta, \alpha)^\top}
+#' 
+#' For bivariate joint survival models, the association
+#' parameter alpha is fixed at 1 and is excluded from the
+#' vector of estimated parameters.
+#' The information matrix is therefore computed for seven
+#' free parameters.
+#' Integration over the shared gamma frailty is performed
+#' analytically.
+#'
+#' Sample size determination is based on repeated power
+#' calculations using the bivariate model and a search
+#' for the required total number of subjects.
 #' }
 #'
 #' @return
@@ -403,6 +425,13 @@
 #'   under the null and alternative hypotheses, respectively.
 #'   \item \code{events.D}: an array (dim = 2) containing the number of terminal events
 #'   under the null and alternative hypotheses, respectively.
+#' }
+#' 
+#' For bivariate joint survival models:
+#' \itemize{
+#'   \item \code{biv_surv}: logical indicator of a bivariate joint survival design.
+#'   \item \code{events.rec}: number of first non-terminal events under the null and 
+#'   alternative hypotheses, rather than the number of recurrent events.
 #' }
 #'
 #' All returned lists additionally include several input parameters: \code{target.power} or
@@ -1001,7 +1030,7 @@ JFM.power <- function(Npts = 400,
                       timescale = "gap",
                       statistic = "Wald",
                       typeIerror = 0.05,
-                      test.type = "2-sided") {
+                      test.type = "2-sided", biv_surv = FALSE) { # !> ajout biv_surv 12/2026 Hélène avant : test.type = "2-sided") {
   out <- Power_JFM(
     Npts = Npts,
     ni = ni,
@@ -1026,19 +1055,21 @@ JFM.power <- function(Npts = 400,
     timescale = timescale,
     statistic = statistic,
     typeIerror = typeIerror,
-    test.type = test.type
+    test.type = test.type,
+    biv_surv = biv_surv # !> ajout biv_surv 12/2026 Hélène
   )
 
   out$model <- "JFM"
+  out$biv_surv <- biv_surv # !> ajout biv_surv 12/2026 Hélène
   out$method <- "power"
-  out$timescale <- timescale
+  out$timescale <- if (biv_surv) "gap" else timescale # !> ajout biv_surv 12/2026 Hélène
   out$testType <- test.type
   out$alpha <- typeIerror
   out$samplesMC <- samples.mc
   out$Npts <- Npts
   out$ratio <- ratio
-  out$ni <- ni
-  out$ni.type <- ni.type
+  out$ni <- if (biv_surv) 1L else ni # !> ajout biv_surv 12/2026 Hélène
+  out$ni.type <- if (biv_surv) "max" else ni.type # !> ajout biv_surv 12/2026 Hélène
   out$theta <- theta
  
   out$FUP <- FUP
@@ -1094,7 +1125,7 @@ JFM.ssize <- function(power = 0.80,
                       timescale = "gap",
                       statistic = "Wald",
                       typeIerror = 0.05,
-                      test.type = "2-sided") {
+                      test.type = "2-sided", biv_surv = FALSE) { # !> ajout biv_surv 12/2026 Hélène avant : test.type = "2-sided") {
   out <- Nsn_JFM(
     power = power,
     ni = ni,
@@ -1119,18 +1150,20 @@ JFM.ssize <- function(power = 0.80,
     timescale = timescale,
     statistic = statistic,
     typeIerror = typeIerror,
-    test.type = test.type
+    test.type = test.type,
+    biv_surv = biv_surv # !> ajout biv_surv 12/2026 Hélène
   )
 
   out$model <- "JFM"
+  out$biv_surv <- biv_surv # !> ajout biv_surv 12/2026 Hélène
   out$method <- "ssize"
-  out$timescale <- timescale
+  out$timescale <- if (biv_surv) "gap" else timescale # !> ajout biv_surv 12/2026 Hélène
   out$testType <- test.type
   out$alpha <- typeIerror
   out$samplesMC <- samples.mc
   out$ratio <- ratio
-  out$ni <- ni
-  out$ni.type <- ni.type  
+  out$ni <- if (biv_surv) 1L else ni # !> ajout biv_surv 12/2026 Hélène
+  out$ni.type <- if (biv_surv) "max" else ni.type # !> ajout biv_surv 12/2026 Hélène
   out$theta <- theta
 
   out$target.power <- power
@@ -3208,7 +3241,7 @@ Power_JFM <- function(
     Acc.Dur = 0, FUP = 12, FUP.type = "UpToEnd", medianR.H0 = 3, medianD.H0 = 10,
     betaTest.type = "joint", betaR.H0 = 0, betaR.HA = log(0.75), betaD.H0 = 0, betaD.HA = log(0.85),
     shapeR.W = 1, shapeD.W = 1, theta = 0.25, alpha = 1, ratio = 1, samples.mc = 1e4, seed = 42,
-    timescale = "gap", statistic = "Wald", typeIerror = 0.05, test.type = "2-sided") {
+    timescale = "gap", statistic = "Wald", typeIerror = 0.05, test.type = "2-sided", biv_surv = FALSE) { # !> ajout biv_surv 12/2026 Hélène
   # --- checks ---
   if ((!test.type %in% c("1-sided", "2-sided"))) {
     stop("test.type must be '1-sided' or '2-sided'")
@@ -3262,6 +3295,28 @@ Power_JFM <- function(
     stop("Such an unbalanced ratio is not recommended")
   }
 
+  # !> ajout biv_surv 12/2026 Hélène
+  if (biv_surv && test.type != "2-sided") {
+    stop("Only 2-sided Wald tests are currently implemented for biv_surv")
+  }
+  if (!is.logical(biv_surv) ||
+      length(biv_surv) != 1L ||
+      is.na(biv_surv)) {
+    stop("biv_surv must be TRUE or FALSE") # Vérifier que biv_surv est un booléen
+  }
+  if (biv_surv) {
+    # Dans le modèle bivariate joint survival alpha est fixé à 1 et n'est pas estimé
+    if (!isTRUE(all.equal(alpha, 1))) {
+      stop("For biv_surv = TRUE, alpha must be fixed at 1")
+    }
+    
+    # Un seul événement non terminal potentiel; Les arguments historiques de récurrence sont neutralisés
+    ni <- 1L
+    ni.type <- "max"
+    
+    timescale <- "gap" # Gap et calendar sont équivalents pour le premier événement depuis l'origine temporelle commune
+  }
+  # !> fin ajout
   # --- setup and parameters ---
   Gc <- Npts
   P_E <- 1 / (1 / ratio + 1)
@@ -3273,7 +3328,7 @@ Power_JFM <- function(
   betaR.HA <- betaR.HA
   betaR.H0 <- betaR.H0
 
-  npar <- 8
+  npar <- if (biv_surv) 7L else 8L # !> ajout biv_surv 12/2026 Hélène
   if (test.type == "1-sided") {
     typeIalpha <- typeIerror
   }
@@ -3376,6 +3431,7 @@ Power_JFM <- function(
 
   # --- Accumulators for summations ---
   sum_score2_H0 <- sum_score2_HA <- matrix(0, nrow = npar, ncol = npar)
+  
   sum_Di_H0 <- sum_Di_HA <- sumNA <- 0
   Di_H0 <- Di_HA <- 0
   sum_deltaStar_H0 <- sum_deltaStar_HA <- 0
@@ -3402,7 +3458,11 @@ Power_JFM <- function(
     if (tolower(ni.type) %in% c("p", "pois", "poisson")) {
       ni_ <- rpois(n = 1, lambda = ni)
     }
-
+    
+    # Modèle bivarié : une seule occurrence non terminale possible !> ajout biv_surv 12/2026 Hélène
+    if (biv_surv) {
+      ni_ <- 1L
+    }
     U_D <- runif(n = 1, 0, 1)
 
     # random arm allocation, recruitment and individual frailty
@@ -3563,119 +3623,215 @@ Power_JFM <- function(
       dH0_nuYi_HA <- dH0_nu(Yi_D_HA, scaleD_W, shapeD.W) * exp(betaD.HA * Xi)
       H0Yi_HA_X <- H0(Yi_D_HA, scaleD_W, shapeD.W) * Xi * exp(betaD.HA * Xi)
     } ## end of 'else' calendar timescale
-
-    G_THETA_val_H0 <- sum(wi_glag * sapply(xi_glag, function(x) {
-      G_THETA(x, Di, deltaStar, theta, alpha, R0Yij_H0, H0Yi_H0)
-    }))
-    G_THETA_val_HA <- sum(wi_glag * sapply(xi_glag, function(x) {
-      G_THETA(x, Di_, deltaStar_, theta, alpha, R0Yij_HA, H0Yi_HA)
-    }))
-
-    # partial wrt betaR
-    dbetaR_G_THETA_val_H0 <- sum(wi_glag * sapply(xi_glag, function(x) {
-      dbetaR_G_THETA(x, Di, deltaStar, theta, alpha, R0Yij_H0, H0Yi_H0, R0Yij_H0_X)
-    }))
-    dbetaR_G_THETA_val_HA <- sum(wi_glag * sapply(xi_glag, function(x) {
-      dbetaR_G_THETA(x, Di_, deltaStar_, theta, alpha, R0Yij_HA, H0Yi_HA, R0Yij_HA_X)
-    }))
-    score_betaR_H0 <- DiXi + dbetaR_G_THETA_val_H0 / G_THETA_val_H0
-    score_betaR_HA <- DiXi_ + dbetaR_G_THETA_val_HA / G_THETA_val_HA
-
-    # partial wrt betaD
-    dbetaD_G_THETA_val_H0 <- sum(wi_glag * sapply(xi_glag, function(x) {
-      dbetaD_G_THETA(x, Di, deltaStar, theta, alpha, R0Yij_H0, H0Yi_H0, H0Yi_H0_X)
-    }))
-    dbetaD_G_THETA_val_HA <- sum(wi_glag * sapply(xi_glag, function(x) {
-      dbetaD_G_THETA(x, Di_, deltaStar_, theta, alpha, R0Yij_HA, H0Yi_HA, H0Yi_HA_X)
-    }))
-    score_betaD_H0 <- (deltaStar * Xi) + dbetaD_G_THETA_val_H0 / G_THETA_val_H0
-    score_betaD_HA <- (deltaStar_ * Xi) + dbetaD_G_THETA_val_HA / G_THETA_val_HA
-
-    # partial wrt theta
-    dtheta_G_THETA_val_H0 <- sum(wi_glag * sapply(xi_glag, function(x) {
-      dtheta_G_THETA(x, Di, deltaStar, theta, alpha, R0Yij_H0, H0Yi_H0)
-    }))
-    dtheta_G_THETA_val_HA <- sum(wi_glag * sapply(xi_glag, function(x) {
-      dtheta_G_THETA(x, Di_, deltaStar_, theta, alpha, R0Yij_HA, H0Yi_HA)
-    }))
-    score_theta_H0 <- digamma(1 / theta) / theta^2 + (log(theta) - 1) / theta^2 + dtheta_G_THETA_val_H0 / G_THETA_val_H0
-    score_theta_HA <- digamma(1 / theta) / theta^2 + (log(theta) - 1) / theta^2 + dtheta_G_THETA_val_HA / G_THETA_val_HA
-
-    # partial wrt alpha
-    dalpha_G_THETA_val_H0 <- sum(wi_glag * sapply(xi_glag, function(x) {
-      dalpha_G_THETA(x, Di, deltaStar, theta, alpha, R0Yij_H0, H0Yi_H0)
-    }))
-    dalpha_G_THETA_val_HA <- sum(wi_glag * sapply(xi_glag, function(x) {
-      dalpha_G_THETA(x, Di_, deltaStar_, theta, alpha, R0Yij_HA, H0Yi_HA)
-    }))
-    score_alpha_H0 <- dalpha_G_THETA_val_H0 / G_THETA_val_H0
-    score_alpha_HA <- dalpha_G_THETA_val_HA / G_THETA_val_HA
-
-    # partial wrt scaleR => epsiR (Weibull)
-    depsiR_G_THETA_val_H0 <- sum(wi_glag * sapply(xi_glag, function(x) {
-      dh0R_G_THETA(x, Di, deltaStar, theta, alpha, R0Yij_H0, H0Yi_H0, dR0_epsiYij_H0)
-    }))
-    depsiR_G_THETA_val_HA <- sum(wi_glag * sapply(xi_glag, function(x) {
-      dh0R_G_THETA(x, Di_, deltaStar_, theta, alpha, R0Yij_HA, H0Yi_HA, dR0_epsiYij_HA)
-    }))
-    score_epsiR_H0 <- -Di * shapeR.W / scaleR_W + depsiR_G_THETA_val_H0 / G_THETA_val_H0
-    score_epsiR_HA <- -Di_ * shapeR.W / scaleR_W + depsiR_G_THETA_val_HA / G_THETA_val_HA
-
-    # partial wrt nuR => shape param for rec
-    dnuR_G_THETA_val_H0 <- sum(wi_glag * sapply(xi_glag, function(x) {
-      dh0R_G_THETA(x, Di, deltaStar, theta, alpha, R0Yij_H0, H0Yi_H0, dR0_nuYij_H0)
-    }))
-    dnuR_G_THETA_val_HA <- sum(wi_glag * sapply(xi_glag, function(x) {
-      dh0R_G_THETA(x, Di_, deltaStar_, theta, alpha, R0Yij_HA, H0Yi_HA, dR0_nuYij_HA)
-    }))
-    # # the 'observed' part for shape is sum_j [deltaij * (dh0_nu(...) / h0(...))]
-    score_nuR_H0 <- sum(deltaij * dh0_nu(Yij_H0, scaleR_W, shapeR.W) / h0(Yij_H0, scaleR_W, shapeR.W), na.rm = TRUE) +
-      dnuR_G_THETA_val_H0 / G_THETA_val_H0
-    score_nuR_HA <- sum(deltaij_ * dh0_nu(Yij_HA, scaleR_W, shapeR.W) / h0(Yij_HA, scaleR_W, shapeR.W), na.rm = TRUE) +
-      dnuR_G_THETA_val_HA / G_THETA_val_HA
-
-    # partial wrt scaleD => epsiD
-    depsiD_G_THETA_val_H0 <- sum(wi_glag * sapply(xi_glag, function(x) {
-      dh0D_G_THETA(x, Di, deltaStar, theta, alpha, R0Yij_H0, H0Yi_H0, dH00_D = dH0_epsiYi_H0)
-    }))
-    depsiD_G_THETA_val_HA <- sum(wi_glag * sapply(xi_glag, function(x) {
-      dh0D_G_THETA(x, Di_, deltaStar_, theta, alpha, R0Yij_HA, H0Yi_HA, dH00_D = dH0_epsiYi_HA)
-    }))
-    score_epsiD_H0 <- -deltaStar * shapeD.W / scaleD_W + depsiD_G_THETA_val_H0 / G_THETA_val_H0
-    score_epsiD_HA <- -deltaStar_ * shapeD.W / scaleD_W + depsiD_G_THETA_val_HA / G_THETA_val_HA
-
-    # partial wrt nuD => shape param for death
-    dnuD_G_THETA_val_H0 <- sum(wi_glag * sapply(xi_glag, function(x) {
-      dh0D_G_THETA(x, Di, deltaStar, theta, alpha, R0Yij_H0, H0Yi_H0, dH00_D = dH0_nuYi_H0)
-    }))
-    dnuD_G_THETA_val_HA <- sum(wi_glag * sapply(xi_glag, function(x) {
-      dh0D_G_THETA(x, Di_, deltaStar_, theta, alpha, R0Yij_HA, H0Yi_HA, dH00_D = dH0_nuYi_HA)
-    }))
-    score_nuD_H0 <- deltaStar * dh0_nu(Yi_D_H0, scaleD_W, shapeD.W) / h0(Yi_D_H0, scaleD_W, shapeD.W) +
-      dnuD_G_THETA_val_H0 / G_THETA_val_H0
-    score_nuD_HA <- deltaStar_ * dh0_nu(Yi_D_HA, scaleD_W, shapeD.W) / h0(Yi_D_HA, scaleD_W, shapeD.W) +
-      dnuD_G_THETA_val_HA / G_THETA_val_HA
-
+    
+    if (!biv_surv) { # !> ajout biv_surv 12/2026 Hélène
+        
+      G_THETA_val_H0 <- sum(wi_glag * sapply(xi_glag, function(x) {
+        G_THETA(x, Di, deltaStar, theta, alpha, R0Yij_H0, H0Yi_H0)
+      }))
+      G_THETA_val_HA <- sum(wi_glag * sapply(xi_glag, function(x) {
+        G_THETA(x, Di_, deltaStar_, theta, alpha, R0Yij_HA, H0Yi_HA)
+      }))
+  
+      # partial wrt betaR
+      dbetaR_G_THETA_val_H0 <- sum(wi_glag * sapply(xi_glag, function(x) {
+        dbetaR_G_THETA(x, Di, deltaStar, theta, alpha, R0Yij_H0, H0Yi_H0, R0Yij_H0_X)
+      }))
+      dbetaR_G_THETA_val_HA <- sum(wi_glag * sapply(xi_glag, function(x) {
+        dbetaR_G_THETA(x, Di_, deltaStar_, theta, alpha, R0Yij_HA, H0Yi_HA, R0Yij_HA_X)
+      }))
+      score_betaR_H0 <- DiXi + dbetaR_G_THETA_val_H0 / G_THETA_val_H0
+      score_betaR_HA <- DiXi_ + dbetaR_G_THETA_val_HA / G_THETA_val_HA
+  
+      # partial wrt betaD
+      dbetaD_G_THETA_val_H0 <- sum(wi_glag * sapply(xi_glag, function(x) {
+        dbetaD_G_THETA(x, Di, deltaStar, theta, alpha, R0Yij_H0, H0Yi_H0, H0Yi_H0_X)
+      }))
+      dbetaD_G_THETA_val_HA <- sum(wi_glag * sapply(xi_glag, function(x) {
+        dbetaD_G_THETA(x, Di_, deltaStar_, theta, alpha, R0Yij_HA, H0Yi_HA, H0Yi_HA_X)
+      }))
+      score_betaD_H0 <- (deltaStar * Xi) + dbetaD_G_THETA_val_H0 / G_THETA_val_H0
+      score_betaD_HA <- (deltaStar_ * Xi) + dbetaD_G_THETA_val_HA / G_THETA_val_HA
+  
+      # partial wrt theta
+      dtheta_G_THETA_val_H0 <- sum(wi_glag * sapply(xi_glag, function(x) {
+        dtheta_G_THETA(x, Di, deltaStar, theta, alpha, R0Yij_H0, H0Yi_H0)
+      }))
+      dtheta_G_THETA_val_HA <- sum(wi_glag * sapply(xi_glag, function(x) {
+        dtheta_G_THETA(x, Di_, deltaStar_, theta, alpha, R0Yij_HA, H0Yi_HA)
+      }))
+      score_theta_H0 <- digamma(1 / theta) / theta^2 + (log(theta) - 1) / theta^2 + dtheta_G_THETA_val_H0 / G_THETA_val_H0
+      score_theta_HA <- digamma(1 / theta) / theta^2 + (log(theta) - 1) / theta^2 + dtheta_G_THETA_val_HA / G_THETA_val_HA
+  
+      # partial wrt alpha
+      dalpha_G_THETA_val_H0 <- sum(wi_glag * sapply(xi_glag, function(x) {
+        dalpha_G_THETA(x, Di, deltaStar, theta, alpha, R0Yij_H0, H0Yi_H0)
+      }))
+      dalpha_G_THETA_val_HA <- sum(wi_glag * sapply(xi_glag, function(x) {
+        dalpha_G_THETA(x, Di_, deltaStar_, theta, alpha, R0Yij_HA, H0Yi_HA)
+      }))
+      score_alpha_H0 <- dalpha_G_THETA_val_H0 / G_THETA_val_H0
+      score_alpha_HA <- dalpha_G_THETA_val_HA / G_THETA_val_HA
+  
+      # partial wrt scaleR => epsiR (Weibull)
+      depsiR_G_THETA_val_H0 <- sum(wi_glag * sapply(xi_glag, function(x) {
+        dh0R_G_THETA(x, Di, deltaStar, theta, alpha, R0Yij_H0, H0Yi_H0, dR0_epsiYij_H0)
+      }))
+      depsiR_G_THETA_val_HA <- sum(wi_glag * sapply(xi_glag, function(x) {
+        dh0R_G_THETA(x, Di_, deltaStar_, theta, alpha, R0Yij_HA, H0Yi_HA, dR0_epsiYij_HA)
+      }))
+      score_epsiR_H0 <- -Di * shapeR.W / scaleR_W + depsiR_G_THETA_val_H0 / G_THETA_val_H0
+      score_epsiR_HA <- -Di_ * shapeR.W / scaleR_W + depsiR_G_THETA_val_HA / G_THETA_val_HA
+  
+      # partial wrt nuR => shape param for rec
+      dnuR_G_THETA_val_H0 <- sum(wi_glag * sapply(xi_glag, function(x) {
+        dh0R_G_THETA(x, Di, deltaStar, theta, alpha, R0Yij_H0, H0Yi_H0, dR0_nuYij_H0)
+      }))
+      dnuR_G_THETA_val_HA <- sum(wi_glag * sapply(xi_glag, function(x) {
+        dh0R_G_THETA(x, Di_, deltaStar_, theta, alpha, R0Yij_HA, H0Yi_HA, dR0_nuYij_HA)
+      }))
+      # # the 'observed' part for shape is sum_j [deltaij * (dh0_nu(...) / h0(...))]
+      score_nuR_H0 <- sum(deltaij * dh0_nu(Yij_H0, scaleR_W, shapeR.W) / h0(Yij_H0, scaleR_W, shapeR.W), na.rm = TRUE) +
+        dnuR_G_THETA_val_H0 / G_THETA_val_H0
+      score_nuR_HA <- sum(deltaij_ * dh0_nu(Yij_HA, scaleR_W, shapeR.W) / h0(Yij_HA, scaleR_W, shapeR.W), na.rm = TRUE) +
+        dnuR_G_THETA_val_HA / G_THETA_val_HA
+  
+      # partial wrt scaleD => epsiD
+      depsiD_G_THETA_val_H0 <- sum(wi_glag * sapply(xi_glag, function(x) {
+        dh0D_G_THETA(x, Di, deltaStar, theta, alpha, R0Yij_H0, H0Yi_H0, dH00_D = dH0_epsiYi_H0)
+      }))
+      depsiD_G_THETA_val_HA <- sum(wi_glag * sapply(xi_glag, function(x) {
+        dh0D_G_THETA(x, Di_, deltaStar_, theta, alpha, R0Yij_HA, H0Yi_HA, dH00_D = dH0_epsiYi_HA)
+      }))
+      score_epsiD_H0 <- -deltaStar * shapeD.W / scaleD_W + depsiD_G_THETA_val_H0 / G_THETA_val_H0
+      score_epsiD_HA <- -deltaStar_ * shapeD.W / scaleD_W + depsiD_G_THETA_val_HA / G_THETA_val_HA
+  
+      # partial wrt nuD => shape param for death
+      dnuD_G_THETA_val_H0 <- sum(wi_glag * sapply(xi_glag, function(x) {
+        dh0D_G_THETA(x, Di, deltaStar, theta, alpha, R0Yij_H0, H0Yi_H0, dH00_D = dH0_nuYi_H0)
+      }))
+      dnuD_G_THETA_val_HA <- sum(wi_glag * sapply(xi_glag, function(x) {
+        dh0D_G_THETA(x, Di_, deltaStar_, theta, alpha, R0Yij_HA, H0Yi_HA, dH00_D = dH0_nuYi_HA)
+      }))
+      score_nuD_H0 <- deltaStar * dh0_nu(Yi_D_H0, scaleD_W, shapeD.W) / h0(Yi_D_H0, scaleD_W, shapeD.W) +
+        dnuD_G_THETA_val_H0 / G_THETA_val_H0
+      score_nuD_HA <- deltaStar_ * dh0_nu(Yi_D_HA, scaleD_W, shapeD.W) / h0(Yi_D_HA, scaleD_W, shapeD.W) +
+        dnuD_G_THETA_val_HA / G_THETA_val_HA
+    } # !> ajout biv_surv 12/2026 Hélène
+    
+    
     # Build full score vector
-    score_vector_H0 <- c(
-      score_betaR_H0, score_betaD_H0, score_theta_H0,
-      score_alpha_H0, score_epsiR_H0, score_nuR_H0,
-      score_epsiD_H0, score_nuD_H0
-    )
-    score_vector_HA <- c(
-      score_betaR_HA, score_betaD_HA, score_theta_HA,
-      score_alpha_HA, score_epsiR_HA, score_nuR_HA,
-      score_epsiD_HA, score_nuD_HA
-    )
+    # !> ajout biv_surv 12/2026 Hélène
+    if (biv_surv) {
+      
+      # Calcul analytique des scores pour alpha fixé à 1
+      # On conserve les dérivées Weibull calculées plus haut
+      score_biv <- function(
+      dR, dD, X, HR, HD,
+      dHR_epsi, dHR_nu, dHD_epsi, dHD_nu,
+      yR, yD) {
+        
+        d <- dR + dD
+        A <- HR + HD
+        a <- 1 / theta
+        
+        Q <- (a + d) * theta / (1 + theta * A)# Facteur commun des dérivées des risques cumulés
+        
+        # Effets du traitement
+        U_betaR <- X * dR - Q * HR * X
+        U_betaD <- X * dD - Q * HD * X
+        
+        # Variance de la fragilité Gamma
+        U_theta <- -(digamma(a + d) - digamma(a)) / theta^2 +
+          d / theta +
+          log1p(theta * A) / theta^2 -
+          (a + d) * A / (1 + theta * A)
+        
+        # Paramètres Weibull : échelle (epsi) et forme (nu)
+        U_epsiR <- -dR * shapeR.W / scaleR_W - Q * dHR_epsi
+        U_nuR <- -Q * dHR_nu
+        
+        if (dR == 1L) {
+          U_nuR <- U_nuR + 1 / shapeR.W + log(yR / scaleR_W)
+        }
+        
+        U_epsiD <- -dD * shapeD.W / scaleD_W - Q * dHD_epsi
+        U_nuD <- -Q * dHD_nu
+        
+        if (dD == 1L) {
+          U_nuD <- U_nuD +
+            1 / shapeD.W + log(yD / scaleD_W)
+        }
+        
+        c(
+          betaR = U_betaR,
+          betaD = U_betaD,
+          theta = U_theta,
+          epsiR = U_epsiR,
+          nuR = U_nuR,
+          epsiD = U_epsiD,
+          nuD = U_nuD
+        )
+      }
+      
+      # Hypothèse nulle H0
+      score_vector_H0 <- score_biv(
+        dR = Di,
+        dD = deltaStar,
+        X = Xi,
+        HR = R0Yij_H0,
+        HD = H0Yi_H0,
+        dHR_epsi = dR0_epsiYij_H0,
+        dHR_nu = dR0_nuYij_H0,
+        dHD_epsi = dH0_epsiYi_H0,
+        dHD_nu = dH0_nuYi_H0,
+        yR = Yij_H0[1],
+        yD = Yi_D_H0
+      )
+      
+      # Hypothèse alternative HA
+      score_vector_HA <- score_biv(
+        dR = Di_,
+        dD = deltaStar_,
+        X = Xi,
+        HR = R0Yij_HA,
+        HD = H0Yi_HA,
+        dHR_epsi = dR0_epsiYij_HA,
+        dHR_nu = dR0_nuYij_HA,
+        dHD_epsi = dH0_epsiYi_HA,
+        dHD_nu = dH0_nuYi_HA,
+        yR = Yij_HA[1],
+        yD = Yi_D_HA
+      )
+      
+    } else {# Ancien JFM : huit paramètres, alpha estimé
+      score_vector_H0 <- c(
+        score_betaR_H0, score_betaD_H0, score_theta_H0,
+        score_alpha_H0, score_epsiR_H0, score_nuR_H0,
+        score_epsiD_H0, score_nuD_H0
+      )
+      
+      score_vector_HA <- c(
+        score_betaR_HA, score_betaD_HA, score_theta_HA,
+        score_alpha_HA, score_epsiR_HA, score_nuR_HA,
+        score_epsiD_HA, score_nuD_HA
+      )
+    }
+    
+    # Contrôle de la longueur des vecteurs
+    stopifnot(
+      length(score_vector_H0) == npar,
+      length(score_vector_HA) == npar
+    )#!> fin ajout
 
     # update sums if no NA
-    if (!anyNA(c(score_vector_H0, score_vector_HA))) {
+    if (all(is.finite(c(score_vector_H0, score_vector_HA)))) { #!> anyNA() détecte les NA et NaN, mais ne rejette pas les valeurs infinies; avant : if (!anyNA(c(score_vector_H0, score_vector_HA))) {
       U_score2_H0 <- score_vector_H0 %*% t(score_vector_H0)
       U_score2_HA <- score_vector_HA %*% t(score_vector_HA)
 
       sum_score2_H0 <- sum_score2_H0 + U_score2_H0
       sum_score2_HA <- sum_score2_HA + U_score2_HA
-
+      
       if (ni_ > 0) {
         sum_Di_H0 <- sum_Di_H0 + Di / ni_
         Di_H0 <- Di_H0 + Di
@@ -3692,6 +3848,8 @@ Power_JFM <- function(
 
   # --- Averages & inverse info ---
   n_eff <- (samples.mc - sumNA)
+  
+  if (n_eff <= npar) {stop("Insufficient valid simulations to estimate the information matrix")} # Vérifier qu'il reste suffisamment de simulations valides !> ajout biv_surv 12/2026 Hélène
   E_score2_H0 <- sum_score2_H0 / n_eff
   E_score2_HA <- sum_score2_HA / n_eff
   E_Di_H0 <- sum_Di_H0 / n_eff
@@ -3699,52 +3857,95 @@ Power_JFM <- function(
   E_deltaStar_H0 <- sum_deltaStar_H0 / n_eff
   E_deltaStar_HA <- sum_deltaStar_HA / n_eff
 
-  if (is.square.matrix(E_score2_H0) && is.positive.definite(E_score2_H0)) {
+  if (biv_surv) { # !> ajout biv_surv 12/2026 Hélène
+    for (I_mat in list(E_score2_H0, E_score2_HA)) { # Vérifier les deux matrices d'information
+      
+      if (!identical(dim(I_mat), c(7L, 7L)) ||
+          !all(is.finite(I_mat)) ||
+          !isTRUE(all.equal(unname(I_mat), unname(t(I_mat))))) {
+        stop("Invalid bivariate information matrix")
+      }
+      
+      valeurs_propres <- eigen(
+        I_mat,
+        symmetric = TRUE,
+        only.values = TRUE
+      )$values
+      
+      if (min(valeurs_propres) <= 0) {
+        stop("Bivariate information matrix is not positive definite")
+      }
+    }
     E1_H_H0 <- chol2inv(chol(E_score2_H0))
-  } else {
-    E1_H_H0 <- solve(E_score2_H0)
-  }
-  if (is.square.matrix(E_score2_HA) && is.positive.definite(E_score2_HA)) {
     E1_H_HA <- chol2inv(chol(E_score2_HA))
-  } else {
-    E1_H_HA <- solve(E_score2_HA)
-  }
+  } else { # Comportement historique inchangé
+    if (is.square.matrix(E_score2_H0) && is.positive.definite(E_score2_H0)) {
+      E1_H_H0 <- chol2inv(chol(E_score2_H0))
+    } else {
+      E1_H_H0 <- solve(E_score2_H0)
+    }
+    if (is.square.matrix(E_score2_HA) && is.positive.definite(E_score2_HA)) {
+      E1_H_HA <- chol2inv(chol(E_score2_HA))
+    } else {
+      E1_H_HA <- solve(E_score2_HA)
+    }
+  }#fin ajout
 
+  # Construire les contrastes selon le nombre de paramètres libres, !> ajout biv_surv 12/2026 Hélène
   C_trt <- switch(betaTest.type,
-    "betaRtest" = matrix(c(1, 0, 0, 0, 0, 0, 0, 0), nrow = 1),
-    "betaDtest" = matrix(c(0, 1, 0, 0, 0, 0, 0, 0), nrow = 1),
-    "joint" = matrix(
-      c(
-        1, 0, 0, 0, 0, 0, 0, 0,
-        0, 1, 0, 0, 0, 0, 0, 0
-      ),
-      nrow = 2, byrow = TRUE
+    "betaRtest" = matrix(c(1, rep(0, npar - 1L)), nrow = 1),
+    "betaDtest" = matrix(c(0, 1, rep(0, npar - 2L)), nrow = 1),
+    "joint" = rbind(
+      c(1, rep(0, npar - 1L)),
+      c(0, 1, rep(0, npar - 2L))
     )
   )
+  stopifnot(ncol(C_trt) == npar)
+  
+  if (statistic == "Wald") { #test de Wald bilatéral pour betaRtest ou betaDtest, ou à un test conjoint pour joint
+      # Evaluate the non-central parameters (=ncp)
+      ref0 <- c(betaR.H0, betaD.H0, rep(0, npar - 2L))
+      refA <- c(betaR.HA, betaD.HA, rep(0, npar - 2L))
+      
+      if (biv_surv) {
+        # Écart entre les effets de traitement H0 et HA
+        delta_beta <- refA - ref0
+        delta_C <- C_trt %*% delta_beta
+        
+        variance_C <- C_trt %*% E1_H_HA %*% t(C_trt)# Covariance asymptotique des contrastes sous HA
+        ncpA <- as.numeric(Gc * t(delta_C) %*% solve(variance_C, delta_C))# Paramètre de non-centralité du test de Wald
+        rr <- nrow(C_trt)# Nombre de contraintes testées
+        crit_val <- qchisq(1 - typeIerror,df = rr)# Seuil sous H0 central
+        pow_val <- pchisq(crit_val,df = rr,ncp = ncpA,lower.tail = FALSE)# Puissance sous HA
+      } else { #fin ajout
+        
+        ncp0 <- Gc * t(C_trt %*% ref0) %*% solve(C_trt %*% E1_H_H0 %*% t(C_trt)) %*% (C_trt %*% ref0)
+        ncpA <- Gc * t(C_trt %*% refA) %*% solve(C_trt %*% E1_H_HA %*% t(C_trt)) %*% (C_trt %*% refA)
+        rr <- nrow(C_trt) # nb. constraints
+        crit_val <- qchisq(1 - typeIalpha * 2,df = rr,ncp = ncp0)
+        pow_val <- 1 - pchisq(crit_val,df = rr,ncp = ncpA)
+      }
+    } else {
+      stop("Score test not implemented")
+    }
 
-  if (statistic == "Wald") {
-    # Evaluate the non-central parameters (=ncp)
-    ref0 <- c(betaR.H0, betaD.H0, 0, 0, 0, 0, 0, 0)
-    refA <- c(betaR.HA, betaD.HA, 0, 0, 0, 0, 0, 0)
-
-    ncp0 <- Gc * t(C_trt %*% ref0) %*% solve(C_trt %*% E1_H_H0 %*% t(C_trt)) %*% (C_trt %*% ref0)
-    ncpA <- Gc * t(C_trt %*% refA) %*% solve(C_trt %*% E1_H_HA %*% t(C_trt)) %*% (C_trt %*% refA)
-
-    rr <- nrow(C_trt) # nb. constraints
-    crit_val <- qchisq(1 - typeIalpha * 2, df = rr, ncp = ncp0)
-    pow_val <- 1 - pchisq(crit_val, df = rr, ncp = ncpA)
-  } else {
-    stop("Score test not implemented.")
+  if (biv_surv) { # !> ajout biv_surv 12/2026 Hélène
+    # Nombre attendu d'événements parmi les simulations valides
+    events_R <- c(Gc * Di_H0 / n_eff,Gc * Di_HA / n_eff)
+    events_D <- c(Gc * sum_deltaStar_H0 / n_eff,Gc * sum_deltaStar_HA / n_eff)
+  } else { # Ancienne formule JFM conservée
+    events_R <- c(Gc * Di_H0 / samples.mc, Gc * Di_HA / samples.mc)
+    events_D <- c(Gc * sum_deltaStar_H0 / samples.mc, Gc * sum_deltaStar_HA / samples.mc)
   }
-
+  
   res <- list(
-    estimated.power         = pow_val,
-    events.rec    = c(Gc * Di_H0 / samples.mc, Gc * Di_HA / samples.mc),
-    events.D      = c(Gc * sum_deltaStar_H0 / samples.mc, Gc * sum_deltaStar_HA / samples.mc)
+    estimated.power = pow_val,
+    events.rec = events_R,
+    events.D = events_D
     # censoring.rec = c((1 - E_Di_H0) * 100, (1 - E_Di_HA) * 100),
     # censoring.D = c((1 - E_deltaStar_H0) * 100, (1 - E_deltaStar_HA) * 100)
   )
-
+  
   class(res) <- "frailtyDesign"
 
   return(res)
@@ -3755,7 +3956,7 @@ Nsn_JFM <- function(
     Acc.Dur = 0, FUP = 12, FUP.type = "UpToEnd", medianR.H0 = 3, medianD.H0 = 10,
     betaTest.type = "joint", betaR.H0 = 0, betaR.HA = log(0.75), betaD.H0 = 0, betaD.HA = log(0.85),
     shapeR.W = 1, shapeD.W = 1, theta = 0.25, alpha = 1, ratio = 1, samples.mc = 1e4, seed = 42,
-    timescale = "gap", statistic = "Wald", typeIerror = 0.05, test.type = "2-sided") {
+    timescale = "gap", statistic = "Wald", typeIerror = 0.05, test.type = "2-sided", biv_surv = FALSE) {# !> ajout biv_surv 12/2026 Hélène
   if (missing(power)) {
     stop("Power is missing")
   }
@@ -3809,6 +4010,114 @@ Nsn_JFM <- function(
   }
 
 
+  # !> ajout biv_surv 12/2026 Hélène
+  if (biv_surv && test.type != "2-sided") {
+    stop("Only 2-sided Wald tests are currently implemented for biv_surv")
+  }
+  if (!is.logical(biv_surv) ||
+      length(biv_surv) != 1L ||
+      is.na(biv_surv)) {
+    stop("biv_surv must be TRUE or FALSE") # Vérifier que biv_surv est un booléen
+  }
+  if (biv_surv) {
+    # Dans le modèle bivariate joint survival alpha est fixé à 1 et n'est pas estimé
+    if (!isTRUE(all.equal(alpha, 1))) {
+      stop("For biv_surv = TRUE, alpha must be fixed at 1")
+    }
+    
+    # Un seul événement non terminal potentiel; Les arguments historiques de récurrence sont neutralisés
+    ni <- 1L
+    ni.type <- "max"
+    
+    timescale <- "gap" # Gap et calendar sont équivalents pour le premier événement depuis l'origine temporelle commune
+  }
+  
+  if (biv_surv) { # On réutilise le moteur de puissance bivarié
+    puissance_pour_N <- function(N) {
+      Power_JFM(
+        Npts = as.integer(N),
+        ni = 1,
+        ni.type = "max",
+        Acc.Dur = Acc.Dur,
+        FUP = FUP,
+        FUP.type = FUP.type,
+        medianR.H0 = medianR.H0,
+        medianD.H0 = medianD.H0,
+        betaTest.type = betaTest.type,
+        betaR.H0 = betaR.H0,
+        betaR.HA = betaR.HA,
+        betaD.H0 = betaD.H0,
+        betaD.HA = betaD.HA,
+        shapeR.W = shapeR.W,
+        shapeD.W = shapeD.W,
+        theta = theta,
+        alpha = 1,
+        ratio = ratio,
+        samples.mc = samples.mc,
+        seed = seed,
+        timescale = "gap",
+        statistic = statistic,
+        typeIerror = typeIerror,
+        test.type = test.type,
+        biv_surv = TRUE
+      )
+    }
+    
+    # Vérifier que l'alternative diffère de H0
+    if (betaTest.type == "betaRtest" &&
+        betaR.HA == betaR.H0) {
+      stop("No treatment effect on the non-terminal event")
+    }
+    
+    if (betaTest.type == "betaDtest" &&
+        betaD.HA == betaD.H0) {
+      stop("No treatment effect on the terminal event")
+    }
+    
+    if (betaTest.type == "joint" &&
+        betaR.HA == betaR.H0 &&
+        betaD.HA == betaD.H0) {
+      stop("No treatment effect under the alternative")
+    }
+    
+    # Recherche de l'intervalle contenant l'effectif cible
+    N_inf <- 0L
+    N_sup <- 400L
+    
+    resultat_sup <- puissance_pour_N(N_sup)
+    
+    # Augmenter l'effectif jusqu'à atteindre la puissance cible
+    while (resultat_sup$estimated.power < power) {
+      
+      N_inf <- N_sup
+      N_sup <- as.integer(N_sup * 2L)
+      
+      if (N_sup > 1000000L) {
+        stop("Required sample size exceeds the search limit")
+      }
+      
+      resultat_sup <- puissance_pour_N(N_sup)
+    }
+    
+    # Recherche dichotomique du plus petit effectif entier
+    while ((N_sup - N_inf) > 1L) {
+      
+      N_mid <- as.integer(floor((N_inf + N_sup) / 2))
+      
+      resultat_mid <- puissance_pour_N(N_mid)
+      
+      if (resultat_mid$estimated.power >= power) {
+        N_sup <- N_mid
+        resultat_sup <- resultat_mid
+      } else {
+        N_inf <- N_mid
+      }
+    }
+    resultat_final <- puissance_pour_N(N_sup) # Recalcul final au nombre de sujets retenu
+    resultat_final$Npts <- N_sup
+    return(resultat_final)
+  }# !> fin ajout
+  
   P_E <- 1 / (1 / ratio + 1)
 
   theta <- theta

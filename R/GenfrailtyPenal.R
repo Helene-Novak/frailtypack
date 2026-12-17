@@ -3843,7 +3843,7 @@
                       linearpredG = as.double(rep(0, lignedc0+1)),
                       typeJoint0 = as.integer(joint.clust),
                       as.integer(intcens),
-                      as.integer(indices),
+                      as.integer(c(indices, 0L)),#!> ajout de l'info biv_surv dans C_joint pour frailtyPenal, donc ici on doit ajouter un espace vide, 12/2026 Hélène
                       #as.integer(indic_alpha),
                       #as.integer(indic_xi),
                       as.double(ttU),

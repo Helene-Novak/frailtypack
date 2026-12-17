@@ -453,7 +453,7 @@ indiv = indiv + fsize(indg)
     cbres=0.d0
     ddres=0.d0
     indiv = 1
-    Resmartingale = mid(1:ngexact) !mid
+    Resmartingale = 0.d0 ! ajout initialisation 12/2026 Hélène , avant :Resmartingale = mid(1:ngexact) !mid
 
     do indg=1,ngexact
 
@@ -496,12 +496,17 @@ indiv = indiv + fsize(indg)
             end do
 
         else
-            Resmartingale(indiv) = 0.d0
+            !Resmartingale(indiv) = 0.d0
+            Resmartingale(indiv:indiv+n_ssgbygrp(indg)-1) = 0.d0 !> correction 12/2026 Hélène -  ! Initialiser les residus de tous les sous-groupes appartenant au groupe dont l'estimation a echoue
+            indiv = indiv + n_ssgbygrp(indg) !> Avancer l'indice pour conserver l'ordre des sous-groupes
+            
             frailtypredg(indg,:) = 0.d0
             frailtysdg(indg,:) = 0.d0
             frailtyvarg(indg,:) = 0.d0
             frailtysd(indg) = 0.d0
             frailtyvar(indg) = 0.d0
+            
+            frailtypred(indg) = 0.d0 !> correction 12/2026 Hélène
         end if
 
         deallocate(vuuu,vres,H_hess0)!,I_hess,H_hess)

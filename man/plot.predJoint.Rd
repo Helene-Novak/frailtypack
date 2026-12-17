@@ -2,7 +2,7 @@
 % Please edit documentation in R/plot.predJoint.R
 \name{plot.predJoint}
 \alias{plot.predJoint}
-\title{Plot predictions using a joint frailty model.}
+\title{Plot predictions using a joint frailty or bivariate joint survival model.}
 \usage{
 \method{plot}{predJoint}(x, conf.bands=FALSE,
 relapses=TRUE,pos.legend="topright", cex.legend=0.7, ylim=c(0,1), Xlab =
@@ -16,6 +16,7 @@ relapses=TRUE,pos.legend="topright", cex.legend=0.7, ylim=c(0,1), Xlab =
 will be plotted. The default is FALSE.}
 
 \item{relapses}{Logical value. Determines whether observed recurrent events
+or the observed non-terminal event for bivariate joint survival models
 will be plotted. The default is TRUE.}
 
 \item{pos.legend}{The location of the legend can be specified by setting
@@ -27,9 +28,12 @@ this argument to a single keyword from the list '"bottomright"', '"bottom"',
 
 \item{ylim}{range of y-axis. Default is from 0 to 1}
 
-\item{Xlab}{Label of x-axis. Default is '"Time t"'}
+\item{Xlab}{Label of x-axis. Default is "Time t" for standard joint frailty
+models. For bivariate joint survival models, the default is "Prediction
+horizon t+w" or "Landmark time t", depending on the prediction setting.}
 
-\item{Ylab}{Label of y-axis. Default is '"Prediction probability of event"'}
+\item{Ylab}{Label of y-axis. Default is "Prediction probability of event".
+Event-specific probability labels are used by default for bivariate models.}
 
 \item{\dots}{Other unused arguments}
 }
@@ -37,7 +41,15 @@ this argument to a single keyword from the list '"bottomright"', '"bottom"',
 Print as many plots as the number of subjects.
 }
 \description{
-Plots predicted probabilities of terminal event. Confidence intervals are
-allowed.
+Plots predicted probabilities of terminal, recurrent or non-terminal events.
+Confidence intervals are allowed.
+}
+\details{
+For bivariate joint survival models (biv_surv = TRUE), only the
+second and third terminal predictions are plotted, accounting for and
+ignoring the individual non-terminal event history, respectively.
+The non-terminal prediction corresponds to the net probability of the first
+non-terminal event. This probability and its confidence limits are equal to
+zero after the occurrence of this event at or before the prediction landmark.
 }
 \keyword{file}

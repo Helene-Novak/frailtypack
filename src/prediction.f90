@@ -6,13 +6,16 @@
     ntimeAll,npred0,predTime,window,predtimerec,nrec0,vaxpred0,vaxdcpred0, &
     predAll1,predAll2,predAll3,predAll1R,predAlllow1,predAllhigh1, &
     predAlllow2,predAllhigh2,predAlllow3,predAllhigh3,predAlllow1R,predAllhigh1R,&
-    icproba,nsample,intcens,trunctime,lowertime,uppertime,movingwindow,timeAll,modeltype,indic_alpha)
+    icproba,nsample,intcens,trunctime,lowertime,uppertime,movingwindow,timeAll,modeltype,indic_alpha,biv_surv0) !> ajout biv_surv 12/2026 Hélène
 
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, & !> ajout
+        ieee_value, ieee_quiet_nan
+        
     implicit none
 
     integer::i,ii,iii,j,npred0,nrec0,nsample,typeof
     integer,intent(in)::np,nz,nbintervR,nbintervDC,nva1,nva2,nst,&
-            typeof0, typevent,ntimeAll,icproba,intcens,movingwindow,modeltype,indic_alpha
+            typeof0, typevent,ntimeAll,icproba,intcens,movingwindow,modeltype,indic_alpha,biv_surv0 !> ajout biv_surv 12/2026 Hélène
     double precision,dimension(np),intent(in)::b
     double precision,dimension(nz+6),intent(in)::zi
     double precision,dimension(np,np),intent(in)::HIHOut
@@ -118,7 +121,8 @@
         ! DC au temps de base (predtimerec2(1,1)) et à l'horizon (predtimerec2(1,nrec0+2))
         ! Recurrence au temps de base et pour chaque temps de rechute entré (predtimerec2(i,ii))
         ! pour chaque prediction demandée
-
+        
+        hazR = 0.d0 !> initialisation
         select case (typeof)
             case(0)
 
@@ -217,7 +221,8 @@
             survDC(2) = exp(-(predtimerec2(1,nrec0+2)/scDC)**shDC)
         end select
 
-        thesig = b(np-nva1-nva2-1)*b(np-nva1-nva2-1)
+        thesig = b(np-nva1-nva2-indic_alpha)**2 !> correction : avant  thesig = b(np-nva1-nva2-1)*b(np-nva1-nva2-1)
+
         if(indic_alpha.eq.1) then 
             alpha = b(np-nva1-nva2)
         else 
@@ -231,11 +236,11 @@
                 if (modeltype == 0) then
                     call gaulagJpred(ss11,ss12,ss21,ss22,ss31,ss32,ss11R,ss12R,&
                                  thesig,alpha,typevent,XbetapredR(1,i),XbetapredDC(1,i),&
-                                 survRi,hazRi, survDC,nrec0,nreci(i))
+                                 survRi,hazRi, survDC,nrec0,nreci(i),biv_surv0,typeof) !> ajout biv_surv 12/2026 Hélène
                 else                     
                     call gauherJpred(ss11,ss12,ss21,ss22,ss31,ss32,ss11R,ss12R,&
                                  thesig,alpha,typevent,XbetapredR(1,i),XbetapredDC(1,i),&
-                                 survRi,hazRi, survDC,nrec0,nreci(i))
+                                 survRi,hazRi, survDC,nrec0,nreci(i),biv_surv0,typeof) !> ajout biv_surv 12/2026 Hélène
                 endif
 
                 if ((typevent.eq.1).or.(typevent.eq.2)) then
@@ -405,7 +410,7 @@
                 else 
                     alphaalea = 1.d0
                 endif
-                thesigalea = balea(j,np-nva1-nva2-1)*balea(j,np-nva1-nva2-1)
+                thesigalea = balea(j,np-nva1-nva2-indic_alpha)**2 !> correction avant :thesigalea = balea(j,np-nva1-nva2-1)*balea(j,np-nva1-nva2-1)
                 do i=1,npred0
                     if (intcens.eq.0) then
                         survRialea = survRalea(i,:)
@@ -414,12 +419,12 @@
                             call gaulagJpred(ss11,ss12,ss21,ss22,ss31,ss32, &
                                         ss11R,ss12R,thesigalea,alphaalea,typevent,XbetapredRalea(1,i), &
                                         XbetapredDCalea(1,i),survRialea,hazRialea,&
-                                        survDCalea,nrec0,nreci(i))
+                                        survDCalea,nrec0,nreci(i),biv_surv0,typeof) !> ajout biv_surv 12/2026 Hélène
                         else 
                             call gauherJpred(ss11,ss12,ss21,ss22,ss31,ss32, &
                                         ss11R,ss12R,thesigalea,alphaalea,typevent,XbetapredRalea(1,i), &
                                         XbetapredDCalea(1,i),survRialea,hazRialea,&
-                                        survDCalea,nrec0,nreci(i))
+                                        survDCalea,nrec0,nreci(i),biv_surv0,typeof) !> ajout biv_surv 12/2026 Hélène
                         endif
                         
                         if ((typevent.eq.1).or.(typevent.eq.2)) then
@@ -448,17 +453,38 @@
             ! utilisation de la fonction percentile2 de aaUseFunction
             if ((typevent.eq.1).or.(typevent.eq.2)) then
                 do i=1,npred0
-                    call percentile2(predProbaalea1(:,i),nsample,predAlllow1(i,iii),predAllhigh1(i,iii))
-                    call percentile2(predProbaalea2(:,i),nsample,predAlllow2(i,iii),predAllhigh2(i,iii))
-                    call percentile2(predProbaalea3(:,i),nsample,predAlllow3(i,iii),predAllhigh3(i,iii))
+                    if (biv_surv0.eq.1.and. & !> ajout biv_surv 12/2026 Hélène
+                        (.not.all(ieee_is_finite(predProbaalea1(:,i))).or. &
+                         .not.all(ieee_is_finite(predProbaalea2(:,i))).or. &
+                         .not.all(ieee_is_finite(predProbaalea3(:,i))))) then
+        
+                        predAlllow1(i,iii) = ieee_value(0.d0,ieee_quiet_nan)
+                        predAllhigh1(i,iii) = ieee_value(0.d0,ieee_quiet_nan)
+        
+                        predAlllow2(i,iii) = ieee_value(0.d0,ieee_quiet_nan)
+                        predAllhigh2(i,iii) = ieee_value(0.d0,ieee_quiet_nan)
+        
+                        predAlllow3(i,iii) = ieee_value(0.d0,ieee_quiet_nan)
+                        predAllhigh3(i,iii) = ieee_value(0.d0,ieee_quiet_nan)
+                    else
+                        call percentile2(predProbaalea1(:,i),nsample,predAlllow1(i,iii),predAllhigh1(i,iii))
+                        call percentile2(predProbaalea2(:,i),nsample,predAlllow2(i,iii),predAllhigh2(i,iii))
+                        call percentile2(predProbaalea3(:,i),nsample,predAlllow3(i,iii),predAllhigh3(i,iii))
+                    endif
                 end do
             endif
             if ((typevent.eq.1).or.(typevent.eq.3)) then
                 do i=1,npred0
-                    call percentile2(predProbaalea1R(:,i),nsample,predAlllow1R(i,iii),predAllhigh1R(i,iii))!Myriam : prediction P1 pour recurrence
+                    !> ajout biv_surv 12/2026 Hélène
+                    if (biv_surv0.eq.1.and. .not. all(ieee_is_finite(predProbaalea1R(:,i)))) then
+                        predAlllow1R(i,iii) = ieee_value(0.d0,ieee_quiet_nan)
+                        predAllhigh1R(i,iii) = ieee_value(0.d0,ieee_quiet_nan)
+                    else
+                        call percentile2(predProbaalea1R(:,i),nsample,predAlllow1R(i,iii),predAllhigh1R(i,iii))
+                    endif
                 end do
             endif
-            
+    
         endif ! calcul de l'intervalle de confiance seulement si demande
 
     end do
@@ -653,11 +679,11 @@
 !=========================
 ! Prediction 1 pour les evenements recurrents, tenant compte de exactement j recurrences
 !=========================
-      double precision function func1pred1_rec(frail,ptheta,palpha,XbetapredRi,XbetapredDCi,survRi,survDC,nrec0,recj)
+      double precision function func1pred1_rec(frail,ptheta,palpha,XbetapredRi,XbetapredDCi,survRi,survDC,nrec0,recj,biv_surv0) !> ajout biv_surv 12/2026 Hélène)
     ! calcul de l integrant (numerateur de la fonction de prediction)
       implicit none
 
-      integer::nrec0,recj
+      integer::nrec0,recj,biv_surv0 !> ajout biv_surv 12/2026 Hélène
       double precision,intent(in)::frail
       double precision::XbetapredRi,XbetapredDCi
       double precision,dimension(2)::survDC
@@ -668,18 +694,18 @@
       - survRi(nrec0+2)**(frail* exp(XbetapredRi))) &
       * survDC(1)**((frail**palpha) * exp(XbetapredDCi)) &
       * (frail**recj) &
-      * (survRi(recj+1)**(frail * exp(XbetapredRi))) &
+      * (merge(1.d0,survRi(recj+1),biv_surv0.eq.1)**(frail * exp(XbetapredRi))) & !> ajout biv_surv 12/2026 Hélène
       * (frail**(1.d0/ptheta -1.d0) * exp(-frail/ptheta)) / &
       (ptheta**(1.d0/ptheta) * dexp(logGammaJ(1.d0/ptheta))))
       return
 
       end function func1pred1_rec
 
-      double precision function func2pred1_rec(frail,ptheta,palpha,XbetapredRi,XbetapredDCi,survRi,survDC,nrec0,recj)
+      double precision function func2pred1_rec(frail,ptheta,palpha,XbetapredRi,XbetapredDCi,survRi,survDC,nrec0,recj,biv_surv0) !> ajout biv_surv 12/2026 Hélène
     ! calcul de l integrant (denominateur de la fonction de prediction)
       implicit none
 
-      integer::nrec0,recj
+      integer::nrec0,recj,biv_surv0 !> ajout biv_surv 12/2026 Hélène
       double precision,intent(in)::frail
       double precision::XbetapredRi,XbetapredDCi
       double precision,dimension(2)::survDC
@@ -689,7 +715,7 @@
       func2pred1_rec = (survRi(1)**(frail* exp(XbetapredRi)) &
       * (survDC(1)**((frail**palpha) * exp(XbetapredDCi))) &
       * (frail**recj) &
-      * (survRi(recj+1)**(frail * exp(XbetapredRi))) &
+      * (merge(1.d0,survRi(recj+1),biv_surv0.eq.1)**(frail * exp(XbetapredRi))) & !> ajout biv_surv 12/2026 Hélène
       * (frail**(1.d0/ptheta -1.d0) * exp(-frail/ptheta))/ &
       (ptheta**(1.d0/ptheta) * dexp(logGammaJ(1.d0/ptheta)))) 
 
@@ -697,19 +723,148 @@
     
       end function func2pred1_rec
 
+    !> ajout biv_surv 12/2026 Hélène
+    ! Analytic Gamma predictions for biv_surv = TRUE, alpha = 1
+    ! The output pairs are normalized: numerator = probability, denominator = 1
+    subroutine pred_biv_gamma(ss11,ss12,ss21,ss22,ss31,ss32,ss11R,ss12R, &
+        theta,typevent,etaN,etaD,survRi,survDC,nrec0,recj)
+        use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
+        implicit none
+        
+        integer,intent(in)::typevent,nrec0,recj
+        double precision,intent(in)::theta,etaN,etaD
+        double precision,intent(in)::survRi(nrec0+2),survDC(2)
+        double precision,intent(out)::ss11,ss12,ss21,ss22
+        double precision,intent(out)::ss31,ss32,ss11R,ss12R
+        double precision::ANq,ADt,dAN,dAD,rr,rd,C,bad
+        double precision,external::pred_biv_gamma_prob
+    
+        bad = ieee_value(0.d0,ieee_quiet_nan)
+    
+        ss11=bad
+        ss21=bad
+        ss31=bad
+        ss11R=bad
+    
+        ss12=1.d0
+        ss22=1.d0
+        ss32=1.d0
+        ss12R=1.d0
+    
+        ! Verification du modele bivariate
+        if (recj.lt.0.or.recj.gt.1.or.nrec0.ne.1) return
+        if (.not.ieee_is_finite(theta).or.theta.lt.0.d0) return
+    
+        ! Un deuxieme evenement non terminal est impossible
+        if (typevent.eq.1.or.typevent.eq.3) then
+            if (recj.eq.1) ss11R=0.d0
+        endif
+        if (typevent.eq.3.and.recj.eq.1) return
+    
+        ! Survie non terminale a q = min(t,T_N)
+        ! Survie terminale au landmark t
+        if (.not.valid_surv(survRi(recj+1)).or. &
+            .not.valid_surv(survDC(1))) return
+    
+        ! Risques relatifs associes aux covariables
+        rr=exp(etaN)
+        rd=exp(etaD)
+        if (.not.ieee_is_finite(rr).or. &
+            .not.ieee_is_finite(rd)) return
+    
+        ! Risques cumules de l'historique
+        ANq=-log(survRi(recj+1))*rr
+        ADt=-log(survDC(1))*rd
+        C=ANq+ADt
+    
+        ! --------------------------------------------------------
+        ! Predictions terminales
+        ! --------------------------------------------------------
+        if (typevent.eq.1.or.typevent.eq.2) then
+            if (valid_surv(survDC(2))) then
+                dAD=(log(survDC(1))-log(survDC(2)))*rd
+    
+                ss11=pred_biv_gamma_prob(theta,recj,C,dAD) ! Pred1 : avec historique non terminal
+                ss21=ss11 ! Pred2 : identique a Pred1
+                ss31=pred_biv_gamma_prob(theta,0,ADt,dAD) ! Pred3 : sans historique non terminal
+            endif
+        endif
+    
+        ! --------------------------------------------------------
+        ! Prediction du premier evenement non terminal : Uniquement si le patient est encore a risque
+        ! --------------------------------------------------------
+        if ((typevent.eq.1.or.typevent.eq.3).and.recj.eq.0) then
+            if (valid_surv(survRi(nrec0+2))) then
+                dAN=(log(survRi(1))-log(survRi(nrec0+2)))*rr
+                ss11R=pred_biv_gamma_prob(theta,0,C,dAN)
+            endif
+        endif
+    
+    contains
+        ! Verification des fonctions de survie de base
+        logical function valid_surv(s)
+            double precision,intent(in)::s
+            valid_surv=ieee_is_finite(s).and.s.gt.0.d0.and.s.le.1.d0
+        end function valid_surv
+    end subroutine pred_biv_gamma
+    
+    
+    ! ============================================================
+    ! FONCTION GENERIQUE DE PROBABILITE ANALYTIQUE : P = 1 - (1 + theta*delta/(1+theta*C))**(-1/theta-J)
+    ! ============================================================
+    double precision function pred_biv_gamma_prob(theta,J,C,delta) result(p)
+        use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
+        implicit none
+    
+        integer,intent(in)::J
+        double precision,intent(in)::theta,C,delta
+        double precision::d,x,f,z
+        
+        p=ieee_value(0.d0,ieee_quiet_nan)
+    
+        if (.not.ieee_is_finite(C).or. &
+            .not.ieee_is_finite(delta)) return
+    
+        if (C.lt.0.d0.or.delta.lt.-1.d-12) return
+    
+        d=max(0.d0,delta)/(1.d0+theta*C)
+        x=theta*d
+    
+        if (.not.ieee_is_finite(x)) return
+    
+        ! Approximation stable de log(1+x)/x pour x proche de 0
+        if (x.lt.1.d-4) then
+            f=1.d0-x/2.d0+x*x/3.d0-x*x*x/4.d0
+        else
+            f=log(1.d0+x)/x
+        endif
+    
+        z=(1.d0+theta*dble(J))*d*f
+        if (.not.ieee_is_finite(z).or.z.lt.0.d0) return
+    
+        ! Evaluation stable de 1-exp(-z)
+        if (z.lt.1.d-4) then
+            p=z*(1.d0-z/2.d0+z*z/6.d0-z*z*z/24.d0)
+        else
+            p=1.d0-exp(-z)
+        endif
+    
+    end function pred_biv_gamma_prob
+    !> fin ajout
+
 !=========================
 ! Calcul des intégrales pour un modèle gamma
 !=========================
     subroutine gaulagJpred(ss11,ss12,ss21,ss22,ss31,ss32,ss11R,ss12R,&
-        ptheta,palpha,typevent,XbetapredRi,XbetapredDCi,survRi,hazRi,survDC,nrec0,recj) !! 
+        ptheta,palpha,typevent,XbetapredRi,XbetapredDCi,survRi,hazRi,survDC,nrec0,recj,biv_surv0,typeof) !> ajout biv_surv 12/2026 Hélène 
 
 !    use tailles
-    use comon,only:typeof
+    !use comon,only:typeof
     use donnees,only:w,x,w1,x1
     
     implicit none
 
-    integer,intent(in)::nrec0,recj
+    integer,intent(in)::nrec0,recj,biv_surv0,typeof !> ajout biv_surv 12/2026 Hélène
     double precision,intent(out)::ss11,ss12,ss21,ss22,ss31,ss32,ss11R,ss12R
     double precision::XbetapredRi,XbetapredDCi,var1
     double precision::auxfunca11,auxfunca12,auxfunca21,auxfunca22, &
@@ -719,12 +874,21 @@
                                  func2pred1_rec, func1pred1_rec
     double precision,dimension(2)::survDC
     !double precision::survLT !!
-    double precision,dimension(nrec0)::survRi,hazRi,hazRi2
+    double precision,dimension(nrec0+2)::survRi,hazRi,hazRi2 !> ajout biv_surv 12/2026 Hélène
     double precision::ptheta,palpha
     integer:: j,typevent
 
 ! gauss laguerre
 ! func1 est l integrant, ss le resultat de l integrale sur 0 ,  +infty
+
+    !> ajout biv_surv 12/2026 Hélène
+    if (biv_surv0.eq.1) then
+        call pred_biv_gamma( &
+            ss11,ss12,ss21,ss22,ss31,ss32,ss11R,ss12R, &
+            ptheta,typevent,XbetapredRi,XbetapredDCi, &
+            survRi,survDC,nrec0,recj)
+        return
+    endif
 
     hazRi2 = hazRi
     ss11=0.d0
@@ -757,12 +921,12 @@
                 ss32 = ss32 + w(j)*(auxfunca32)
             end do
         endif
-        if ((typevent == 1).or.(typevent == 3)) then 
+        if (((typevent == 1).or.(typevent == 3)) .and. (biv_surv0.ne.1.or.recj.eq.0)) then !> ajout biv_surv 12/2026 Hélène
             do j=1,20
                 var1 = x(j)
-                auxfunca11_rec = func1pred1_rec(var1,ptheta,palpha,XbetapredRi,XbetapredDCi,survRi,survDC,nrec0,recj)
+                auxfunca11_rec = func1pred1_rec(var1,ptheta,palpha,XbetapredRi,XbetapredDCi,survRi,survDC,nrec0,recj,biv_surv0) !> ajout biv_surv 12/2026 Hélène
                 ss11R = ss11R + w(j)*(auxfunca11_rec)
-                auxfunca12_rec = func2pred1_rec(var1,ptheta,palpha,XbetapredRi,XbetapredDCi,survRi,survDC,nrec0,recj)
+                auxfunca12_rec = func2pred1_rec(var1,ptheta,palpha,XbetapredRi,XbetapredDCi,survRi,survDC,nrec0,recj,biv_surv0) !> ajout biv_surv 12/2026 Hélène
                 ss12R = ss12R + w(j)*(auxfunca12_rec)
             end do
         endif
@@ -784,13 +948,13 @@
                 ss32 = ss32 + w1(j)*(auxfunca32)
             end do
         endif
-        if ((typevent == 1).or.(typevent == 3)) then  
+        if (((typevent == 1).or.(typevent == 3)) .and. (biv_surv0.ne.1.or.recj.eq.0)) then !> ajout biv_surv 12/2026 Hélène 
             do j=1,32
                 var1 = x1(j)
                 !Myriam : prediction pour recidive
-                auxfunca11_rec = func1pred1_rec(var1,ptheta,palpha,XbetapredRi,XbetapredDCi,survRi,survDC,nrec0,recj)
+                auxfunca11_rec = func1pred1_rec(var1,ptheta,palpha,XbetapredRi,XbetapredDCi,survRi,survDC,nrec0,recj,biv_surv0) !> ajout biv_surv 12/2026 Hélène
                 ss11R = ss11R + w1(j)*(auxfunca11_rec)
-                auxfunca12_rec = func2pred1_rec(var1,ptheta,palpha,XbetapredRi,XbetapredDCi,survRi,survDC,nrec0,recj)
+                auxfunca12_rec = func2pred1_rec(var1,ptheta,palpha,XbetapredRi,XbetapredDCi,survRi,survDC,nrec0,recj,biv_surv0) !> ajout biv_surv 12/2026 Hélène
                 ss12R = ss12R + w1(j)*(auxfunca12_rec)
             end do
         endif
@@ -1050,11 +1214,11 @@
 ! Prediction 1 pour les evenements recurrents, tenant compte de exactement j recurrences (modele log normal)
 !=========================
       double precision function func1pred1LogN_rec(frail,psig2,palpha,&
-        XbetapredRi,XbetapredDCi,survRi,survDC,nrec0,recj)
+        XbetapredRi,XbetapredDCi,survRi,survDC,nrec0,recj,biv_surv0) !> ajout biv_surv 12/2026 Hélène
     ! calcul de l integrant (numerateur de la fonction de prediction)
       implicit none
     
-      integer::nrec0,recj
+      integer::nrec0,recj,biv_surv0 !> ajout biv_surv 12/2026 Hélène
       double precision,intent(in)::frail
       double precision::XbetapredRi,XbetapredDCi
       double precision,dimension(2)::survDC
@@ -1066,7 +1230,8 @@
       - survRi(nrec0+2)**(dexp(frail)* exp(XbetapredRi))) &
       * survDC(1)**((dexp(frail*palpha)) * exp(XbetapredDCi)) &
       * (dexp(frail)**recj) &
-      * (survRi(recj+1)**(dexp(frail) * exp(XbetapredRi))) &
+      * (merge(1.d0,survRi(recj+1),biv_surv0.eq.1)**(dexp(frail) * exp(XbetapredRi))) & !> ajout biv_surv 12/2026 Hélène
+      !* (survRi(recj+1)**(dexp(frail) * exp(XbetapredRi))) &
       * dexp(-(frail**2.d0/(2.d0*psig2)))*(1.d0/dsqrt(2.d0*pi*psig2)))
 
       return
@@ -1074,11 +1239,11 @@
       end function func1pred1LogN_rec
 
       double precision function func2pred1LogN_rec(frail,psig2,palpha,&
-            XbetapredRi,XbetapredDCi,survRi,survDC,nrec0,recj)
+            XbetapredRi,XbetapredDCi,survRi,survDC,nrec0,recj,biv_surv0) !> ajout biv_surv 12/2026 Hélène
     ! calcul de l integrant (denominateur de la fonction de prediction)
       implicit none
 
-      integer::nrec0,recj
+      integer::nrec0,recj,biv_surv0 !> ajout biv_surv 12/2026 Hélène
       double precision,intent(in)::frail
       double precision::XbetapredRi,XbetapredDCi
       double precision,dimension(2)::survDC
@@ -1089,7 +1254,8 @@
       func2pred1LogN_rec = (survRi(1)**(dexp(frail)* exp(XbetapredRi)) &
       * (survDC(1)**((dexp(frail*palpha)) * exp(XbetapredDCi))) &
       * (dexp(frail)**recj) &
-      * (survRi(recj+1)**(dexp(frail) * exp(XbetapredRi)))&
+      * (merge(1.d0,survRi(recj+1),biv_surv0.eq.1)**(dexp(frail) * exp(XbetapredRi))) &  !> ajout biv_surv 12/2026 Hélène
+      !* (survRi(recj+1)**(dexp(frail) * exp(XbetapredRi)))&
       * dexp(-(frail**2.d0/(2.d0*psig2)))*(1.d0/dsqrt(2.d0*pi*psig2)))
 
       return
@@ -1100,15 +1266,15 @@
 ! Calcul des intégrales pour un modèle log-normal
 !=================================================    
     subroutine gauherJpred(ss11,ss12,ss21,ss22,ss31,ss32,ss11R,ss12R,&
-        psig2,palpha,typevent,XbetapredRi,XbetapredDCi,survRi,hazRi,survDC,nrec0,recj) !!
+        psig2,palpha,typevent,XbetapredRi,XbetapredDCi,survRi,hazRi,survDC,nrec0,recj,biv_surv0,typeof) !> ajout biv_surv 12/2026 Hélène
     
 !    use tailles
-        use comon,only:typeof
+        !use comon,only:typeof
         use donnees,only:w2,x2,w3,x3
         
         implicit none
         
-        integer,intent(in)::nrec0,recj
+        integer,intent(in)::nrec0,recj,biv_surv0,typeof !> ajout biv_surv 12/2026 Hélène
         double precision,intent(out)::ss11,ss12,ss21,ss22,ss31,ss32,ss11R,ss12R
         double precision::XbetapredRi,XbetapredDCi,var1
         double precision::auxfunca11,auxfunca12,auxfunca21,auxfunca22,&
@@ -1118,7 +1284,7 @@
               func2pred3LogN,func1pred1LogN_rec,func2pred1LogN_rec
         double precision,dimension(2)::survDC
         !double precision::survLT !!
-        double precision,dimension(nrec0)::survRi,hazRi,hazRi2
+        double precision,dimension(nrec0+2)::survRi,hazRi,hazRi2!> ajout biv_surv 12/2026 Hélène
         double precision::psig2,palpha
         integer:: j, typevent
 
@@ -1155,13 +1321,15 @@
                     ss32 = ss32 + w2(j)*(auxfunca32)
                 end do
             endif
-            if ((typevent == 1).or.(typevent == 3)) then
+            if (((typevent == 1).or.(typevent == 3)) .and. (biv_surv0.ne.1.or.recj.eq.0)) then  !> ajout biv_surv 12/2026 Hélène
                 do j=1,20
                     var1 = x2(j)
                     !Myriam : prediction pour recidive
-                    auxfunca11_rec = func1pred1LogN_rec(var1,psig2,palpha,XbetapredRi,XbetapredDCi,survRi,survDC,nrec0,recj)
+                    auxfunca11_rec = func1pred1LogN_rec(var1,psig2,palpha,XbetapredRi, &
+                    XbetapredDCi,survRi,survDC,nrec0,recj,biv_surv0) !> ajout biv_surv 12/2026 Hélène
                     ss11R = ss11R + w2(j)*(auxfunca11_rec)
-                    auxfunca12_rec = func2pred1LogN_rec(var1,psig2,palpha,XbetapredRi,XbetapredDCi,survRi,survDC,nrec0,recj)
+                    auxfunca12_rec = func2pred1LogN_rec(var1,psig2,palpha,XbetapredRi, &
+                    XbetapredDCi,survRi,survDC,nrec0,recj,biv_surv0) !> ajout biv_surv 12/2026 Hélène
                     ss12R = ss12R + w2(j)*(auxfunca12_rec)
                 end do
             endif
@@ -1183,16 +1351,28 @@
                     ss32 = ss32 + w3(j)*(auxfunca32)
                 end do
             endif
-            if ((typevent == 1).or.(typevent == 3)) then  
+            if (((typevent == 1).or.(typevent == 3)) .and. (biv_surv0.ne.1.or.recj.eq.0)) then  !> ajout biv_surv 12/2026 Hélène
                 do j=1,32
+                    var1 = x3(j)
                     !Myriam : prediction pour recidive
-                    auxfunca11_rec = func1pred1LogN_rec(var1,psig2,palpha,XbetapredRi,XbetapredDCi,survRi,survDC,nrec0,recj)
+                    auxfunca11_rec = func1pred1LogN_rec(var1,psig2,palpha,XbetapredRi, &
+                    XbetapredDCi,survRi,survDC,nrec0,recj,biv_surv0) !> ajout biv_surv 12/2026 Hélène
                     ss11R = ss11R + w3(j)*(auxfunca11_rec)
-                    auxfunca12_rec = func2pred1LogN_rec(var1,psig2,palpha,XbetapredRi,XbetapredDCi,survRi,survDC,nrec0,recj)
+                    auxfunca12_rec = func2pred1LogN_rec(var1,psig2,palpha,XbetapredRi, &
+                    XbetapredDCi,survRi,survDC,nrec0,recj,biv_surv0) !> ajout biv_surv 12/2026 Hélène
                     ss12R = ss12R + w3(j)*(auxfunca12_rec)            
                 end do
             end if
         endif
+        
+    if (biv_surv0.eq.1) then  !> ajout biv_surv 12/2026 Hélène
+        ss11 = ss21
+        ss12 = ss22
+        if (recj.gt.0) then
+            ss11R = 0.d0
+            ss12R = 1.d0
+        endif
+    endif
     end subroutine gauherJpred
     
     subroutine gauherJpredic(ss21,ss22,psig2,palpha,XbetapredRi,XbetapredDCi,hazRi,survDC,nrec0,survL,survU,survLT) !! 

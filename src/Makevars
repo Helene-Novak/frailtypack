@@ -117,8 +117,8 @@ funcpajlongiweib_nl.o: aaOptim.o aaOptimres.o Aparameters.o
 longi_uni_nl.o: aaOptim.o aaOptimres.o Aparameters.o
 funcpalongi_uni.o: aaOptim.o aaOptimres.o Aparameters.o
 
-epoce_log.o: aaOptim.o aaOptimres.o Aparameters.o
-epoce.o: aaOptim.o aaOptimres.o Aparameters.o
+epoce_log.o: aaOptim.o aaOptimres.o Aparameters.o Adonnees.o
+epoce.o: aaOptim.o aaOptimres.o Aparameters.o Adonnees.o
 epoce_long.o: aaOptim.o aaOptimres.o Aparameters.o
 epoce_long_nl.o: aaOptim.o aaOptimres.o Aparameters.o
 survival.o: aaOptim.o aaOptimres.o Aparameters.o
