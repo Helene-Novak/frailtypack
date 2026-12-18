@@ -1,7 +1,7 @@
 Package: frailtypack
 Title: Shared, Joint (Generalized) Frailty Models; Surrogate Endpoints
-Version: 3.9.0
-Date: 2026-12-17
+Version: 3.9.1
+Date: 2026-12-18
 Authors@R: c(
     person("Virginie", "Rondeau", , "virginie.rondeau@u-bordeaux.fr", role = c("aut", "cre"),
            comment = c(ORCID = "0000-0001-7109-4831")),
@@ -107,9 +107,7 @@ Description: The following several classes of frailty models using a
     power function, which computes power given a specified sample size; 
     and a sample size function, which computes the required sample size to achieve 
     a specified power. Power and sample size calculations are also available for bivariate
-    joint survival models with shared gamma frailty. Dynamic predictions
-    and predictive accuracy assessment using EPOCE are provided for
-    bivariate joint survival models with gamma or log-normal frailty.
+    joint survival models with shared gamma frailty.
     16) Weibull Illness-Death model with or without shared frailty
     between transitions. Left-truncated and right-censored data are allowed. 
     17) Weibull Competing risks model with or without shared frailty between the 

@@ -1,3 +1,6 @@
+Changes in Version 3.9.1 December 2026
+o Revision of the DESCRIPTION file to address a CRAN spelling NOTE.
+
 Changes in Version 3.9.0 December 2026
 o New features : Added the biv_surv argument to frailtyPenal() to fit a bivariate joint survival model for a unique non-terminal event (the first one) and a terminal event, using a shared gamma or log-normal frailty.
 o New features : In the bivariate joint survival model likelihood: implementation of an analytical integration over the shared gamma frailty

@@ -77,7 +77,7 @@ of parallelization through OpenMP.
 Moreover, the package can be used with its shiny application, in a local mode or by following the link below. 
 
 \tabular{ll}{ Package: \tab frailtypack\cr Type: \tab Package\cr Version:
-\tab 3.9.0 \cr Date: \tab 2026-12-17\cr License: \tab GPL (>= 2.0)\cr
+\tab 3.9.1 \cr Date: \tab 2026-12-18\cr License: \tab GPL (>= 2.0)\cr
 LazyLoad: \tab no\cr }
 }
 \examples{
